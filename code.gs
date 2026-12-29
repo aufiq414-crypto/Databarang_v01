@@ -16,16 +16,59 @@ function doGet() {
  * Verifikasi login Admin (server-side)
  */
 function verifyLogin(username, password) {
-  var admins = {
-    'adminct': { pass: '123321', label: 'Admin CT' },
-    'adminryan': { pass: '123123', label: 'Admin Ryan' }
-  };
-  var key = String(username || '').trim().toLowerCase();
-  var acct = admins[key];
-  if (acct && acct.pass === String(password || '')) {
-    return { ok: true, role: 'admin', username: key, label: acct.label };
+  // Login is handled by the Vercel API. Never store admin passwords in this project.
+  return { ok: false, message: 'Gunakan login melalui aplikasi Vercel.' };
+}
+
+/**
+ * Private bridge endpoint called only by the Vercel server-side API.
+ * Configure CTGD_BRIDGE_SECRET in Apps Script Project Settings > Script Properties.
+ */
+function doPost(e) {
+  try {
+    var payload = JSON.parse(e && e.postData && e.postData.contents || '{}');
+    var expected = PropertiesService.getScriptProperties().getProperty('CTGD_BRIDGE_SECRET') || '';
+    var supplied = String(payload.bridgeKey || '');
+    if (!expected || !supplied || expected !== supplied) {
+      return jsonBridgeResponse_({ ok: false, error: 'Akses backend ditolak.' });
+    }
+
+    var handlers = {
+      getInitialData: getInitialData,
+      saveIncomingBatch: saveIncomingBatch,
+      addIncomingItem: addIncomingItem,
+      updateIncomingItem: updateIncomingItem,
+      toggleUrgentItem: toggleUrgentItem,
+      deleteIncomingItem: deleteIncomingItem,
+      saveBonItem: saveBonItem,
+      deleteBonItem: deleteBonItem,
+      upsertMasterItem: upsertMasterItem,
+      importMasterBatch: importMasterBatch,
+      deleteMasterItem: deleteMasterItem,
+      clearMasterDb: clearMasterDb,
+      deleteIncomingByFilter: deleteIncomingByFilter,
+      updateSettings: updateSettings,
+      undoBatch: undoBatch,
+      clearHistoryField: clearHistoryField
+    };
+    var action = String(payload.action || '');
+    var args = Array.isArray(payload.args) ? payload.args : [];
+    if (!Object.prototype.hasOwnProperty.call(handlers, action)) {
+      return jsonBridgeResponse_({ ok: false, error: 'Aksi tidak diizinkan.' });
+    }
+    if (args.length > 3) {
+      return jsonBridgeResponse_({ ok: false, error: 'Parameter tidak valid.' });
+    }
+    var result = handlers[action].apply(null, args);
+    return jsonBridgeResponse_({ ok: true, data: result });
+  } catch (err) {
+    return jsonBridgeResponse_({ ok: false, error: err && err.message ? err.message : 'Kesalahan backend.' });
   }
-  return { ok: false, message: 'Username atau password admin salah.' };
+}
+
+function jsonBridgeResponse_(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function getSs_() {
