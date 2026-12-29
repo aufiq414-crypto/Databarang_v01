@@ -49,10 +49,10 @@
       </div>
       <div class="space-y-4 p-6">
         <form onsubmit="handleAdminLogin(event)" class="space-y-3">
-          <div class="text-xs font-bold uppercase tracking-wide text-slate-500">Login Admin (Akses Penuh)</div>
+          <div class="text-xs font-bold uppercase tracking-wide text-slate-500">Login Akun</div>
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">Email Akun</label>
-            <input id="loginUser" type="text" required placeholder="Masukkan email akun" autocomplete="username" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none" />
+            <input id="loginUser" type="email" required placeholder="Masukkan email akun" autocomplete="username" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-semibold text-slate-700">Password</label>
@@ -418,7 +418,7 @@
         document.getElementById('loginPass').value = '';
         finishLogin(result.session, remember);
       } catch (err) {
-        errBox.textContent = err.message || 'Username atau password salah.';
+        errBox.textContent = err.message || 'Email atau password salah.';
         errBox.classList.remove('hidden');
       } finally {
         btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
@@ -430,7 +430,7 @@
         const result = await apiRequest('visitor');
         finishLogin(result.session, false);
       } catch (err) {
-        showToast('Gagal masuk sebagai visitor: ' + err.message, 'error');
+        showToast('Gagal masuk sebagai Visitor. Pastikan fitur Anonymous Sign-ins sudah diaktifkan di Supabase. ' + err.message, 'error');
       }
     }
 
