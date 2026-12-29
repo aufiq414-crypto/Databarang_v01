@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Barang CTGD — sync</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f3f5f8; color: #0f172a; }
+    .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .th-masuk { background-color: #c5d9a4; color: #1f3314; }
+    .th-bon { background-color: #f6b485; color: #431407; }
+    .row-belum { background-color: #dcfce7; color: #0f172a; }
+    .row-belum:hover { background-color: #bbf7d0; }
+    .row-sebagian { background-color: #fef3c7; color: #451a03; }
+    .row-sebagian:hover { background-color: #fde68a; }
+    .row-selesai { background-color: #334155; color: #f1f5f9; }
+    .row-selesai:hover { background-color: #1e293b; }
+    .row-lebih { background-color: #fee2e2; color: #7f1d1d; }
+    .row-lebih:hover { background-color: #fecaca; }
+    .col-m-belum { background-color: #86efac; color: #14532d; }
+    .col-m-sebagian { background-color: #facc15; color: #713f12; }
+    .col-m-selesai { background-color: #0f172a; color: #4ade80; }
+    .col-m-lebih { background-color: #ef4444; color: #ffffff; }
+    .sheet-scroll::-webkit-scrollbar { width: 9px; height: 9px; }
+    .sheet-scroll::-webkit-scrollbar-track { background: #f1f5f9; }
+    .sheet-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; border: 2px solid #f1f5f9; }
+    .sheet-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900">
+  <!-- Login Screen -->
+  <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-slate-100 via-emerald-50/40 to-slate-200 p-4">
+    <div class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div class="bg-gradient-to-r from-emerald-800 to-emerald-700 px-6 py-5 text-white">
+        <div class="flex items-center gap-3">
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-sm font-black ring-1 ring-white/25">CT</div>
+          <div>
+            <h1 class="text-lg font-bold tracking-tight">Data Barang CTGD</h1>
+            <p class="text-xs text-emerald-100">Silakan login untuk melanjutkan</p>
+          </div>
+        </div>
+      </div>
+      <div class="space-y-4 p-6">
+        <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+          <div class="text-xs font-bold uppercase tracking-wide text-slate-500">Login Admin (Akses Penuh)</div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Username Admin</label>
+            <input id="loginUser" type="text" required placeholder="Masukkan username admin" autocomplete="username" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-700">Password</label>
+            <input id="loginPass" type="password" required placeholder="Masukkan password" autocomplete="current-password" class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm focus:border-emerald-600 focus:bg-white focus:outline-none" />
+          </div>
+          <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+            <input id="loginRemember" type="checkbox" class="rounded accent-emerald-700" />
+            Ingat ID admin saya
+          </label>
+          <div id="loginError" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"></div>
+          <button type="submit" id="btnLoginAdmin" class="w-full rounded-xl bg-emerald-700 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800">Masuk sebagai Admin</button>
+        </form>
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="mx-3 text-[10.5px] font-semibold uppercase text-slate-400">atau</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+        <button onclick="loginAsVisitor()" class="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-900">Visitor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading overlay -->
+  <div id="loadingOverlay" class="hidden fixed inset-0 z-40 flex flex-col items-center justify-center bg-white/85 backdrop-blur-xs">
+    <div class="h-9 w-9 animate-spin rounded-full border-4 border-emerald-700 border-t-transparent"></div>
+    <p id="loadingText" class="mt-3 text-sm font-semibold text-slate-700">Memuat data dari Google Sheets...</p>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+    <div class="mx-auto max-w-[1640px] px-4 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-700 to-emerald-900 text-xs font-black text-white shadow-sm">CT</div>
+            <div class="leading-tight">
+              <div class="text-sm font-bold tracking-tight text-slate-900">Data Barang CTGD</div>
+              <div id="cloudSyncStatus" class="mt-0.5 text-[10.5px] font-semibold text-emerald-700">&#9679; Terinput &amp; tersync</div>
+            </div>
+          </div>
+          <div class="hidden h-6 w-px bg-slate-200 sm:block"></div>
+          <!-- Month picker -->
+          <div class="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <button onclick="shiftActiveMonth(-1)" title="Bulan sebelumnya" class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:shadow-xs">&#8249;</button>
+            <input id="activeMonthInput" type="month" onchange="changeActiveMonth(this.value)" class="h-8 rounded-lg bg-white px-2.5 text-xs font-bold text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-emerald-600" />
+            <span id="monthCountBadge" class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 tabular-nums">0</span>
+            <button onclick="shiftActiveMonth(1)" title="Bulan berikutnya" class="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:shadow-xs">&#8250;</button>
+          </div>
+        </div>
+        <!-- Top-right User, Export & Logout -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="userBadge" class="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 ring-1 ring-emerald-200">Visitor</span>
+          <button onclick="exportCurrentViewXlsx()" id="btnTopExport" class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-800">
+            &#11015; Export .xlsx
+          </button>
+          <button onclick="logoutSession()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700">Keluar</button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="-mb-2.5 mt-2 flex gap-1 overflow-x-auto pb-0" id="mainNav"></nav>
+    </div>
+  </header>
+
+  <main id="appRoot" class="mx-auto max-w-[1640px] space-y-4 px-4 py-4"></main>
+
+  <!-- Modal Root -->
+  <div id="modalRoot"></div>
+
+  <!-- Toast Root -->
+  <div id="toastRoot" class="fixed bottom-5 right-5 z-50"></div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & GLOBAL STATE
+    // =========================================================================
+    const DEFAULT_HEADERS = [
+      'TGL','SUPPLIER','KODE BARANG','NAMA BARANG','KETERANGAN TAMBAHAN',
+      'QTY','SATUAN','NOSP','NO','STASIUN','TGG JAWAB',
+      'TGL BON','JML BON','STASIUN','PENERIMA','DIBERIKAN','PROSES'
+    ];
+    const MONTHS_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    const MONTHS_EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const MONTH_MAP = {
+      jan:1,januari:1,january:1,feb:2,februari:2,february:2,mar:3,maret:3,march:3,
+      apr:4,april:4,mei:5,may:5,jun:6,juni:6,june:6,jul:7,juli:7,july:7,
+      agu:8,agt:8,agustus:8,aug:8,august:8,sep:9,sept:9,september:9,
+      okt:10,oktober:10,oct:10,october:10,nov:11,november:11,des:12,desember:12,dec:12,december:12
+    };
+    const HISTORY_FIELDS = {
+      supplier:'Supplier', namaBarang:'Nama Barang', keterangan:'Keterangan',
+      satuan:'Satuan', nosp:'NOSP', no:'NO (PO)', stasiun:'Stasiun',
+      tggJawab:'Tgg Jawab', penerima:'Penerima Bon', diberikan:'Diberikan', proses:'Proses'
+    };
+
+    const isGas = (typeof google !== 'undefined' && google.script && google.script.run);
+
+    let STATE = {
+      items: [],
+      masterDb: [],
+      history: { supplier:[], namaBarang:[], keterangan:[], satuan:[], nosp:[], no:[], stasiun:[], tggJawab:[], penerima:[], diberikan:[], proses:[] },
+      logs: [],
+      settings: {
+        nonCodeList: ['3900.000','3900','0','-','NON KODE','NON-KODE'],
+        activeMonth: getTodayISO().slice(0,7),
+        defaultTggJawab: '',
+        autoCorrectNama: true,
+        autoFillSatuanIfEmpty: true,
+        autoFillKeteranganIfEmpty: true,
+        bonDateFormat: 'space',
+        columnHeaders: DEFAULT_HEADERS.slice()
+      }
+    };
+
+    let UI = {
+      tab: 'table', // table | urgent | paste | manual | database | history
+      manualMode: 'masuk', // masuk | bon
+      inputScope: 'regular', // regular | urgent
+      search: '',
+      statusFilter: 'all',
+      stasiunFilter: 'ALL',
+      tggFilter: 'ALL',
+      freezeUntil: 0, // 0=No only, 1=A..5=E
+      showBonCols: true,
+      includeCopyHeader: false,
+      pasteRaw: '',
+      pasteRows: [],
+      pasteOpts: {
+        fillDownDateSupplier: true,
+        fillDownDocFields: true,
+        cleanLeadingApostrophe: true,
+        clearLoneZeroKeterangan: true,
+        cleanLeadingDotSupplier: true,
+        defaultTggJawab: '',
+        monthMode: 'by_row_date',
+        targetScope: 'regular'
+      },
+      pasteFilter: 'all',
+      dbSearch: '',
+      dbPage: 1,
+      dbImportMode: 'none',
+      dbSheetRows: [],
+      dbSheetName: '',
+      dbFileName: '',
+      dbHasHeader: true,
+      dbColMap: { kode:0, nama:1, spesifikasi:2, satuan:3 },
+      dbMergeMode: 'merge',
+      delScope: 'all',
+      delDateMode: 'today',
+      delStart: getTodayISO(),
+      delEnd: getTodayISO(),
+      delMonth: getTodayISO().slice(0,7),
+      bonSearch: '',
+      bonOnlyAvail: true,
+      bonAllMonths: false,
+      bonSelectedItemId: '',
+      keepHeader: true,
+      editingCell: null, // { kind:'header'|'item'|'bon', ... }
+      toastTimer: null
+    };
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function pad2(n) { return String(n).padStart(2,'0'); }
+    function getTodayISO() { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+    function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function normCode(v) { return String(v || '').trim().replace(/^'+/, '').replace(/\s+/g, '').toUpperCase(); }
+    function isNonCode(v) {
+      const n = normCode(v);
+      if (!n) return true;
+      return (STATE.settings.nonCodeList || []).some(c => normCode(c) === n);
+    }
+    function getHeaders() {
+      return DEFAULT_HEADERS.map((d, i) => (STATE.settings.columnHeaders && STATE.settings.columnHeaders[i] && STATE.settings.columnHeaders[i].trim()) ? STATE.settings.columnHeaders[i].trim() : d);
+    }
+    function getMonthLabel(mk) {
+      const [y,m] = String(mk || '').split('-').map(Number);
+      return (y && m >= 1 && m <= 12) ? `${MONTHS_ID[m-1]} ${y}` : mk;
+    }
+    function shiftMonthKey(mk, delta) {
+      const [y,m] = String(mk || getTodayISO().slice(0,7)).split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${pad2(d.getMonth()+1)}`;
+    }
+    function formatTglMasuk(iso) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return iso || '-';
+      return `${Number(m[3])}-${MONTHS_EN[Number(m[2])-1]}-${m[1]}`;
+    }
+    function formatTglBon(iso) {
+      if (!iso) return '';
+      if (STATE.settings.bonDateFormat === 'dash') return formatTglMasuk(iso);
+      const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return iso;
+      return `${m[3]} ${m[2]} ${m[1].slice(2)}`;
+    }
+    function formatQty(v) {
+      const n = Number(v) || 0;
+      return Number.isInteger(n) ? n.toLocaleString('id-ID') : n.toLocaleString('id-ID', { maximumFractionDigits: 3 });
+    }
+    function getTotalBon(item) { return (item.bons || []).reduce((s,b) => s + (Number(b.jmlBon) || 0), 0); }
+    function getSisa(item) { return Math.round(((Number(item.qty) || 0) - getTotalBon(item)) * 1000) / 1000; }
+    function getStatus(item) {
+      const t = getTotalBon(item);
+      if (t <= 0) return 'belum';
+      if (t < item.qty) return 'sebagian';
+      if (t === item.qty) return 'selesai';
+      return 'lebih';
+    }
+    function parseNum(raw) {
+      if (typeof raw === 'number') return isFinite(raw) ? raw : 0;
+      let s = String(raw || '').trim().replace(/^'+/, '').replace(/\s+/g,'');
+      if (!s) return 0;
+      if (s.includes(',') && s.includes('.')) {
+        s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',','.') : s.replace(/,/g,'');
+      } else if (s.includes(',')) {
+        const p = s.split(',');
+        s = (p.length === 2 && p[1].length <= 3) ? s.replace(',','.') : s.replace(/,/g,'');
+      }
+      const n = Number(s);
+      return isFinite(n) ? n : 0;
+    }
+    function parseDate(raw, fallbackMonth) {
+      if (raw === null || raw === undefined) return '';
+      const s = String(raw).trim().replace(/^'+/, '');
+      if (!s) return '';
+      if (/^\d{5}(\.\d+)?$/.test(s)) {
+        const num = Math.floor(Number(s));
+        if (num > 25000 && num < 80000) {
+          const dt = new Date(Date.UTC(1899,11,30) + num * 86400000);
+          return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth()+1)}-${pad2(dt.getUTCDate())}`;
+        }
+      }
+      let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+      if (m) return `${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`;
+      m = s.match(/^(\d{1,2})[-/.\s](\d{1,2})[-/.\s](\d{2,4})$/);
+      if (m) {
+        let d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+        if (y < 100) y += 2000;
+        if (mo > 12 && d <= 12) { const t = d; d = mo; mo = t; }
+        if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${y}-${pad2(mo)}-${pad2(d)}`;
+      }
+      m = s.match(/^(\d{1,2})[-\s/]([A-Za-z]+)[-\s/](\d{2,4})$/);
+      if (m) {
+        const d = Number(m[1]), mo = MONTH_MAP[m[2].toLowerCase()];
+        let y = Number(m[3]); if (y < 100) y += 2000;
+        if (mo && d >= 1 && d <= 31) return `${y}-${pad2(mo)}-${pad2(d)}`;
+      }
+      if (/^\d{1,2}$/.test(s) && fallbackMonth) return `${fallbackMonth}-${pad2(Number(s))}`;
+      return '';
+    }
+    function buildMasterIndex() {
+      const map = new Map();
+      (STATE.masterDb || []).forEach(m => { const k = normCode(m.kodeBarang); if (k) map.set(k, m); });
+      return map;
+    }
+    function uid(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,7)}`; }
+    function formatTs(ts) {
+      const d = new Date(Number(ts) || Date.now());
+      return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function showLoading(show, text) {
+      const el = document.getElementById('loadingOverlay');
+      if (text) document.getElementById('loadingText').textContent = text;
+      el.classList.toggle('hidden', !show);
+    }
+
+    function showToast(msg, tone = 'success') {
+      const root = document.getElementById('toastRoot');
+      const bg = tone === 'error' ? 'bg-red-600' : tone === 'info' ? 'bg-slate-800' : 'bg-emerald-800';
+      root.innerHTML = `<div class="flex items-center gap-2 rounded-xl ${bg} px-4 py-2.5 text-sm font-semibold text-white shadow-xl"><span>${esc(msg)}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100">✕</button></div>`;
+      if (UI.toastTimer) clearTimeout(UI.toastTimer);
+      UI.toastTimer = setTimeout(() => { root.innerHTML = ''; }, 3600);
+    }
+
+    function saveLocalFallback() {
+      if (!isGas) {
+        try { localStorage.setItem('logmasuk_bon_gas_local', JSON.stringify(STATE)); } catch(e) {}
+      }
+    }
+
+    const REMEMBER_ID_KEY = 'ctgd_remember_admin_id';
+    const SESSION_KEY = 'ctgd_active_session';
+    let SESSION = null;
+    function isAdminUser() { return Boolean(SESSION && SESSION.role === 'admin'); }
+
+    function setCloudSync(state, detail) {
+      const el = document.getElementById('cloudSyncStatus');
+      if (!el) return;
+      if (state === 'syncing') {
+        el.className = 'mt-0.5 text-[10.5px] font-semibold text-amber-700';
+        el.innerHTML = '&#9679; Proses sync ke cloud...';
+      } else if (state === 'error') {
+        el.className = 'mt-0.5 text-[10.5px] font-semibold text-red-600';
+        el.innerHTML = '&#9679; Gagal sync — coba lagi';
+      } else {
+        const d = new Date();
+        const ts = detail || `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+        el.className = 'mt-0.5 text-[10.5px] font-semibold text-emerald-700';
+        el.innerHTML = `&#10003; Terinput &amp; tersync • ${ts}`;
+      }
+    }
+
+    function applyAuthUI() {
+      const scr = document.getElementById('loginScreen');
+      const badge = document.getElementById('userBadge');
+      if (!SESSION) {
+        scr.classList.remove('hidden');
+        try {
+          const savedId = localStorage.getItem(REMEMBER_ID_KEY) || '';
+          const u = document.getElementById('loginUser');
+          const r = document.getElementById('loginRemember');
+          if (u && savedId) { u.value = savedId; if (r) r.checked = true; }
+        } catch(e) {}
+        return false;
+      }
+      scr.classList.add('hidden');
+      if (badge) {
+        if (isAdminUser()) {
+          badge.className = 'rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 ring-1 ring-emerald-200';
+          badge.textContent = 'Admin: ' + SESSION.username;
+        } else {
+          badge.className = 'rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-blue-200';
+          badge.textContent = 'Visitor (Lihat)';
+        }
+      }
+      return true;
+    }
+
+    function finishLogin(sess, rememberId) {
+      SESSION = sess;
+      try {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+        if (sess.role === 'admin') {
+          if (rememberId) localStorage.setItem(REMEMBER_ID_KEY, sess.username);
+          else localStorage.removeItem(REMEMBER_ID_KEY);
+        }
+      } catch(e) {}
+      if (!isAdminUser() && UI.tab !== 'table' && UI.tab !== 'urgent') UI.tab = 'table';
+      applyAuthUI();
+      bootData();
+    }
+
+    function handleAdminLogin(e) {
+      e.preventDefault();
+      const user = document.getElementById('loginUser').value.trim().toLowerCase();
+      const pass = document.getElementById('loginPass').value;
+      const remember = document.getElementById('loginRemember').checked;
+      const errBox = document.getElementById('loginError');
+      errBox.classList.add('hidden');
+
+      if (isGas) {
+        const btn = document.getElementById('btnLoginAdmin');
+        btn.disabled = true; btn.textContent = 'Memeriksa...';
+        google.script.run
+          .withSuccessHandler(res => {
+            btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
+            if (res && res.ok) {
+              finishLogin({ role:'admin', username: res.username, label: res.label }, remember);
+            } else {
+              errBox.textContent = (res && res.message) || 'Username atau password salah.';
+              errBox.classList.remove('hidden');
+            }
+          })
+          .withFailureHandler(() => {
+            btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
+            errBox.textContent = 'Gagal terhubung ke server.';
+            errBox.classList.remove('hidden');
+          })
+          .verifyLogin(user, pass);
+      } else {
+        const localAdmins = { adminct:'123321', adminryan:'123123' };
+        if (localAdmins[user] && localAdmins[user] === pass) {
+          finishLogin({ role:'admin', username: user, label: user }, remember);
+        } else {
+          errBox.textContent = 'Username atau password admin salah.';
+          errBox.classList.remove('hidden');
+        }
+      }
+    }
+
+    function loginAsVisitor() {
+      finishLogin({ role:'visitor', username:'visitor', label:'Visitor' }, false);
+    }
+
+    function logoutSession() {
+      SESSION = null;
+      try { sessionStorage.removeItem(SESSION_KEY); } catch(e) {}
+      document.getElementById('loginPass').value = '';
+      applyAuthUI();
+    }
+
+    function callServer(fnName, args, loadingMsg, onSuccess) {
+      setCloudSync('syncing');
+      if (!isGas) {
+        saveLocalFallback();
+        setCloudSync('synced');
+        if (typeof onSuccess === 'function') onSuccess(STATE);
+        renderAll();
+        return;
+      }
+      showLoading(true, loadingMsg || 'Menyimpan ke Google Sheets...');
+      const runner = google.script.run
+        .withSuccessHandler(res => {
+          if (res && res.items) STATE = res;
+          showLoading(false);
+          setCloudSync('synced');
+          if (typeof onSuccess === 'function') onSuccess(res);
+          renderAll();
+        })
+        .withFailureHandler(err => {
+          showLoading(false);
+          setCloudSync('error');
+          showToast('Error server: ' + (err.message || err), 'error');
+        });
+      runner[fnName].apply(runner, args || []);
+    }
+
+    function bootData() {
+      if (isGas) {
+        showLoading(true, 'Memuat data dari Google Sheets...');
+        setCloudSync('syncing');
+        google.script.run
+          .withSuccessHandler(res => {
+            if (res && res.items) STATE = res;
+            UI.delMonth = STATE.settings.activeMonth;
+            UI.pasteOpts.defaultTggJawab = STATE.settings.defaultTggJawab || '';
+            showLoading(false);
+            setCloudSync('synced');
+            renderAll();
+          })
+          .withFailureHandler(err => {
+            showLoading(false);
+            setCloudSync('error');
+            showToast('Gagal memuat: ' + (err.message || err), 'error');
+            renderAll();
+          })
+          .getInitialData();
+      } else {
+        try {
+          const saved = localStorage.getItem('logmasuk_bon_gas_local');
+          if (saved) STATE = JSON.parse(saved);
+        } catch(e) {}
+        UI.delMonth = STATE.settings.activeMonth;
+        showLoading(false);
+        setCloudSync('synced');
+        renderAll();
+      }
+    }
+
+    function boot() {
+      try {
+        const s = sessionStorage.getItem(SESSION_KEY);
+        if (s) SESSION = JSON.parse(s);
+      } catch(e) {}
+      if (applyAuthUI()) bootData();
+    }
+
+    // =========================================================================
+    // TSV PARSER (WITH VENDOR-SCOPED FILL-DOWN FOR TGL/SUPPLIER/NOSP/NO/STASIUN)
+    // =========================================================================
+    function parseTSV(rawText) {
+      const rows = []; let row = []; let cell = ''; let inQuotes = false;
+      const text = String(rawText || '').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i], next = text[i+1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') { cell += '"'; i++; }
+          else if (ch === '"') inQuotes = false;
+          else cell += ch;
+        } else {
+          if (ch === '"' && cell.length === 0) inQuotes = true;
+          else if (ch === '\t') { row.push(cell); cell = ''; }
+          else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+          else cell += ch;
+        }
+      }
+      if (cell.length > 0 || row.length > 0) { row.push(cell); rows.push(row); }
+      return rows.filter(r => r.some(c => c.trim() !== ''));
+    }
+
+    function parseAndMatch(rawText) {
+      const rawRows = parseTSV(rawText);
+      const opts = UI.pasteOpts;
+      const idx = buildMasterIndex();
+      const out = [];
+      let lastTgl='', lastSup='', lastNosp='', lastNo='', lastSt='', lastTgg=opts.defaultTggJawab.trim();
+
+      for (let i = 0; i < rawRows.length; i++) {
+        const c = rawRows[i];
+        if (i === 0) {
+          const joined = c.join('|').toUpperCase();
+          if (['TGL','SUPPLIER','KODE BARANG','NAMA BARANG','QTY'].filter(m => joined.includes(m)).length >= 3) continue;
+        }
+        const cl = v => {
+          let s = String(v || '').replace(/\s+/g,' ').trim();
+          if (opts.cleanLeadingApostrophe) s = s.replace(/^'+/, '').trim();
+          return s;
+        };
+        const rawTgl = cl(c[0]);
+        let rawSup = cl(c[1]);
+        if (opts.cleanLeadingDotSupplier && rawSup.startsWith('.')) rawSup = rawSup.replace(/^\.+/, '').trim();
+        const origKode = cl(c[2]);
+        const origNama = cl(c[3]);
+        let origKet = cl(c[4]);
+        if (opts.clearLoneZeroKeterangan && origKet === '0') origKet = '';
+        const rawQty = cl(c[5]);
+        const origSat = cl(c[6]);
+        let nosp = cl(c[7]), no = cl(c[8]), stasiun = cl(c[9]), tggJawab = cl(c[10]);
+
+        if (!origKode && !origNama && !rawQty) continue;
+
+        const isNewGroup = Boolean(rawTgl || rawSup);
+        let tgl = parseDate(rawTgl, STATE.settings.activeMonth);
+        let supplier = rawSup;
+        if (tgl) lastTgl = tgl; else if (opts.fillDownDateSupplier && lastTgl) tgl = lastTgl;
+        if (supplier) lastSup = supplier; else if (opts.fillDownDateSupplier && lastSup) supplier = lastSup;
+
+        if (isNewGroup) {
+          lastNosp = nosp || '';
+          lastNo = no || '';
+          lastSt = stasiun || '';
+        } else {
+          if (nosp) lastNosp = nosp; else if (opts.fillDownDocFields && lastNosp) nosp = lastNosp;
+          if (no) lastNo = no; else if (opts.fillDownDocFields && lastNo) no = lastNo;
+          if (stasiun) lastSt = stasiun; else if (opts.fillDownDocFields && lastSt) stasiun = lastSt;
+        }
+        if (tggJawab) lastTgg = tggJawab; else tggJawab = opts.defaultTggJawab.trim() || lastTgg || '';
+
+        const qty = parseNum(rawQty);
+        const mk = (opts.monthMode === 'force_active' || !tgl) ? STATE.settings.activeMonth : tgl.slice(0,7);
+
+        let kodeBarang = origKode, namaBarang = origNama, keterangan = origKet, satuan = origSat;
+        let matchStatus = 'unmatched', matchedMaster = null;
+        let hasDbMismatch = false, namaMismatch = false, specMismatch = false, mismatchChoice = null, useOriginal = false;
+
+        if (isNonCode(origKode)) {
+          matchStatus = 'non_code';
+        } else {
+          const found = idx.get(normCode(origKode));
+          if (found) {
+            matchedMaster = found;
+            const normTxt = s => String(s || '').trim().replace(/\s+/g,' ').toUpperCase();
+            const kDiff = found.kodeBarang.trim() !== origKode.trim();
+            namaMismatch = Boolean(found.namaBarang && normTxt(found.namaBarang) !== normTxt(origNama));
+            specMismatch = Boolean(found.spesifikasi && normTxt(found.spesifikasi) !== normTxt(origKet));
+            const satFill = STATE.settings.autoFillSatuanIfEmpty && !origSat && found.satuan;
+            hasDbMismatch = namaMismatch || specMismatch;
+            kodeBarang = found.kodeBarang.trim();
+            if (satFill) satuan = found.satuan.trim();
+
+            if (hasDbMismatch) {
+              // Hold original Excel text until user confirms whether to apply DB fix
+              mismatchChoice = 'pending';
+              useOriginal = true;
+              matchStatus = 'corrected';
+            } else {
+              if (STATE.settings.autoFillKeteranganIfEmpty && !origKet && found.spesifikasi) {
+                keterangan = found.spesifikasi.trim();
+              }
+              matchStatus = (kDiff || satFill) ? 'corrected' : 'exact';
+            }
+          }
+        }
+
+        out.push({
+          rowId: uid('pr'), include: true, useOriginal,
+          hasDbMismatch, namaMismatch, specMismatch, mismatchChoice,
+          tgl: tgl || `${STATE.settings.activeMonth}-01`, monthKey: mk,
+          supplier, kodeBarang, namaBarang, keterangan, qty, satuan, nosp, no,
+          stasiun: stasiun.toUpperCase(), tggJawab: tggJawab.toUpperCase(),
+          isUrgent: opts.targetScope === 'urgent',
+          originalKode: origKode, originalNama: origNama, originalKet: origKet, originalSat: origSat,
+          matchStatus, matchedMaster
+        });
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // MONTH / NAVIGATION ACTIONS
+    // =========================================================================
+    function shiftActiveMonth(delta) {
+      changeActiveMonth(shiftMonthKey(STATE.settings.activeMonth, delta));
+    }
+    function changeActiveMonth(mk) {
+      if (!mk) return;
+      STATE.settings.activeMonth = mk;
+      if (isGas) google.script.run.updateSettings({ activeMonth: mk });
+      else saveLocalFallback();
+      renderAll();
+    }
+    function setTab(t) { UI.tab = t; UI.editingCell = null; renderAll(); }
+
+    // =========================================================================
+    // RENDER ROOT
+    // =========================================================================
+    function renderAll() {
+      const activeMonth = STATE.settings.activeMonth;
+      document.getElementById('activeMonthInput').value = activeMonth;
+      const regCount = STATE.items.filter(i => !i.isUrgent && i.monthKey === activeMonth).length;
+      const urgCount = STATE.items.filter(i => i.isUrgent).length;
+      document.getElementById('monthCountBadge').textContent = regCount;
+      document.getElementById('btnTopExport').innerHTML = `&#11015; ${UI.tab === 'urgent' ? 'Export Urgent .xlsx' : 'Export .xlsx'}`;
+
+      const allTabs = [
+        { id:'table', label:'Data Bulanan', badge: regCount },
+        { id:'urgent', label:'Barang Urgent', badge: urgCount, urgent:true },
+        { id:'paste', label:'Copy-Paste Excel', adminOnly:true },
+        { id:'manual', label:'Input Manual', adminOnly:true },
+        { id:'database', label:'Database Barang', badge: STATE.masterDb.length, adminOnly:true },
+        { id:'history', label:'Riwayat & Reset', adminOnly:true },
+      ];
+      const tabs = isAdminUser() ? allTabs : allTabs.filter(t => !t.adminOnly);
+      document.getElementById('mainNav').innerHTML = tabs.map(t => {
+        const active = UI.tab === t.id;
+        const cls = active
+          ? (t.urgent ? 'border-rose-600 text-rose-700' : 'border-emerald-700 text-emerald-800')
+          : (t.urgent ? 'border-transparent text-rose-600/80 hover:border-rose-300' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800');
+        const bCls = t.urgent
+          ? (active ? 'bg-rose-600 text-white' : 'bg-rose-100 text-rose-700')
+          : (active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500');
+        return `<button onclick="setTab('${t.id}')" class="inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition ${cls}">
+          <span>${t.label}</span>
+          ${t.badge !== undefined ? `<span class="rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${bCls}">${t.badge}</span>` : ''}
+        </button>`;
+      }).join('');
+
+      const root = document.getElementById('appRoot');
+      if (UI.tab === 'table' || UI.tab === 'urgent') root.innerHTML = renderTableView(UI.tab === 'urgent');
+      else if (UI.tab === 'paste') root.innerHTML = renderPasteView();
+      else if (UI.tab === 'manual') root.innerHTML = renderManualView();
+      else if (UI.tab === 'database') root.innerHTML = renderDatabaseView();
+      else if (UI.tab === 'history') root.innerHTML = renderHistoryView();
+    }
+
+    // =========================================================================
+    // VIEW: DATA BULANAN & BARANG URGENT
+    // =========================================================================
+    function getScopedFilteredItems(isUrgent) {
+      const scoped = STATE.items
+        .filter(i => isUrgent ? Boolean(i.isUrgent) : (!i.isUrgent && i.monthKey === STATE.settings.activeMonth))
+        .sort((a,b) => (a.tgl || '').localeCompare(b.tgl || '') || (a.createdAt || 0) - (b.createdAt || 0));
+      const q = UI.search.trim().toLowerCase();
+      const filtered = scoped.filter(it => {
+        if (UI.statusFilter !== 'all') {
+          const st = getStatus(it);
+          if (UI.statusFilter === 'selesai' && st !== 'selesai' && st !== 'lebih') return false;
+          if (UI.statusFilter === 'belum' && st !== 'belum') return false;
+          if (UI.statusFilter === 'sebagian' && st !== 'sebagian') return false;
+        }
+        if (UI.stasiunFilter !== 'ALL') {
+          const m1 = it.stasiun === UI.stasiunFilter;
+          const m2 = (it.bons || []).some(b => b.stasiun === UI.stasiunFilter);
+          if (!m1 && !m2) return false;
+        }
+        if (UI.tggFilter !== 'ALL' && it.tggJawab !== UI.tggFilter) return false;
+        if (!q) return true;
+        const tokens = q.split(/\s+/).filter(Boolean);
+        const hay = [it.supplier, it.kodeBarang, it.namaBarang, it.keterangan, it.nosp, it.no, it.stasiun, it.tggJawab, formatTglMasuk(it.tgl),
+          ...(it.bons || []).flatMap(b => [b.stasiun, b.penerima, b.diberikan, b.proses, b.tglBon])].join(' ').toLowerCase();
+        return tokens.every(tk => hay.includes(tk));
+      });
+      return { scoped, filtered };
+    }
+
+    const FREEZE_WIDTHS = [36, 98, 136, 96, 210, 190, 68];
+    function freezeLeftStyle(pos) {
+      if (pos > UI.freezeUntil) return '';
+      let left = 0; for (let i = 0; i < pos; i++) left += FREEZE_WIDTHS[i];
+      return `style="left:${left}px;width:${FREEZE_WIDTHS[pos]}px;min-width:${FREEZE_WIDTHS[pos]}px"`;
+    }
+    function freezeLeftCls(pos, isHdr) {
+      if (pos > UI.freezeUntil) return '';
+      const last = pos === UI.freezeUntil ? 'shadow-[3px_0_6px_-2px_rgba(15,23,42,0.22)]' : '';
+      return `sticky ${isHdr ? 'z-30' : 'z-10'} ${last}`;
+    }
+
+    function buildTableRowsHtml(filtered, isUrgent) {
+      const adm = isAdminUser();
+      if (filtered.length === 0) {
+        return `<tr><td colspan="${adm ? 20 : 19}" class="px-4 py-12 text-center text-sm text-slate-500">Tidak ada data yang cocok dengan pencarian/filter.</td></tr>`;
+      }
+      return filtered.map((item, idx) => {
+        const status = getStatus(item);
+        const sisa = getSisa(item);
+        const isDark = status === 'selesai';
+        const bonTxt = isDark ? 'text-emerald-300' : status === 'sebagian' ? 'text-amber-950' : 'text-red-700';
+        const stickyBg = isDark ? 'bg-[#334155] text-slate-200' : status === 'sebagian' ? 'bg-[#fef3c7] text-amber-950' : status === 'lebih' ? 'bg-[#fee2e2] text-red-900' : 'bg-[#dcfce7] text-slate-700';
+        const subRows = (item.bons && item.bons.length > 0) ? item.bons : [null];
+        return subRows.map((bon, bi) => {
+          const first = bi === 0;
+          const ic = (field, type, display, extraCls = '', fPos = 99) => {
+            const stAttr = fPos <= 6 ? freezeLeftStyle(fPos) : '';
+            const stCls = (fPos <= 6 && fPos <= UI.freezeUntil) ? `${stickyBg} ${freezeLeftCls(fPos, false)}` : '';
+            if (!first) return `<td ${stAttr} class="border-r border-slate-400/30 px-2 py-1.5 ${extraCls} ${stCls}"></td>`;
+            const isEd = adm && UI.editingCell && UI.editingCell.kind === 'item' && UI.editingCell.itemId === item.id && UI.editingCell.field === field;
+            return `<td ${stAttr} ${adm ? `ondblclick="startItemEdit('${item.id}','${field}')" title="2× klik untuk edit"` : ''} class="${adm?'cursor-cell':''} border-r border-slate-400/30 px-2 py-1.5 ${extraCls} ${stCls}">${
+              isEd ? `<input id="inlineEditInput" type="${type}" ${type==='number'?'step="any"':''} value="${esc(item[field] ?? '')}" onblur="commitInlineEdit()" onkeydown="inlineKey(event)" class="w-full min-w-[72px] rounded border-2 border-blue-500 bg-white px-1 py-0.5 text-xs font-medium text-slate-900" />` : display
+            }</td>`;
+          };
+          const bc = (field, type, display, extraCls = '') => {
+            const isEd = adm && UI.editingCell && UI.editingCell.kind === 'bon' && UI.editingCell.itemId === item.id && UI.editingCell.bonId === bon.id && UI.editingCell.field === field;
+            return `<td ${adm ? `ondblclick="startBonEdit('${item.id}','${bon.id}','${field}')" title="2× klik untuk edit"` : ''} class="${adm?'cursor-cell':''} border-r border-slate-400/30 px-2 py-1.5 ${extraCls}">${
+              isEd ? `<input id="inlineEditInput" type="${type}" ${type==='number'?'step="any"':''} value="${esc(bon[field] ?? '')}" onblur="commitInlineEdit()" onkeydown="inlineKey(event)" class="w-full min-w-[68px] rounded border-2 border-blue-500 bg-white px-1 py-0.5 text-center text-xs font-bold text-slate-900" />` : display
+            }</td>`;
+          };
+          const sisaBadge = !first ? '' : status === 'selesai'
+            ? `<span class="inline-flex min-w-[26px] items-center justify-center rounded-full bg-white px-2 py-0.5 text-[11px] font-black text-slate-950 ring-2 ring-emerald-400">0</span>`
+            : status === 'sebagian'
+              ? `<span class="inline-flex min-w-[26px] items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[10.5px] font-black text-white">${formatQty(sisa)}</span>`
+              : status === 'lebih'
+                ? `<span class="inline-flex min-w-[26px] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10.5px] font-black text-white">${formatQty(sisa)}</span>`
+                : `<span class="inline-flex min-w-[26px] items-center justify-center rounded-full bg-emerald-700 px-1.5 py-0.5 text-[10.5px] font-black text-white">${formatQty(sisa)}</span>`;
+
+          return `<tr class="border-b row-${status} ${isDark?'border-slate-500/70':'border-slate-300/80'}">
+            <td ${freezeLeftStyle(0)} class="sticky left-0 z-10 border-r border-slate-400/40 px-1 py-1.5 text-center font-mono text-[11px] ${stickyBg} ${freezeLeftCls(0,false)}">${first ? idx+1 : ''}</td>
+            ${ic('tgl','date', esc(formatTglMasuk(item.tgl)), 'whitespace-nowrap text-center tabular-nums', 1)}
+            ${ic('supplier','text', esc(item.supplier), 'whitespace-nowrap font-medium', 2)}
+            ${ic('kodeBarang','text', esc(item.kodeBarang || '-'), 'whitespace-nowrap text-center font-mono text-[11.5px] font-semibold', 3)}
+            ${ic('namaBarang','text', first ? esc(item.namaBarang) : '', 'min-w-[190px] font-semibold', 4)}
+            ${ic('keterangan','text', esc(item.keterangan || '-'), 'max-w-[240px] text-[11.5px]', 5)}
+            ${ic('qty','number', formatQty(item.qty), 'whitespace-nowrap text-right font-mono font-bold tabular-nums', 6)}
+            ${ic('satuan','text', esc(item.satuan), 'whitespace-nowrap text-center')}
+            ${ic('nosp','text', esc(item.nosp), 'whitespace-nowrap text-center font-mono text-[11px]')}
+            ${ic('no','text', esc(item.no), 'whitespace-nowrap text-center font-mono text-[11px]')}
+            ${ic('stasiun','text', esc(item.stasiun), 'whitespace-nowrap text-center text-[11.5px]')}
+            ${ic('tggJawab','text', esc(item.tggJawab), 'whitespace-nowrap text-center text-[11.5px] font-medium border-r-slate-400/60')}
+            ${bon ? `
+              ${bc('tglBon','date', esc(formatTglBon(bon.tglBon)), `whitespace-nowrap text-center font-mono font-bold tabular-nums ${bonTxt}`)}
+              ${bc('jmlBon','number', formatQty(bon.jmlBon), `whitespace-nowrap text-center font-mono font-extrabold tabular-nums col-m-${status}`)}
+              ${bc('stasiun','text', esc(bon.stasiun), `whitespace-nowrap text-center font-bold ${bonTxt}`)}
+              ${bc('penerima','text', esc(bon.penerima), `whitespace-nowrap text-center font-bold ${bonTxt}`)}
+              ${bc('diberikan','text', esc(bon.diberikan), `whitespace-nowrap text-center font-bold ${bonTxt}`)}
+              ${bc('proses','text', esc(bon.proses), `whitespace-nowrap text-center font-bold border-r-slate-400/60 ${bonTxt}`)}
+            ` : `<td colspan="6" class="border-r border-slate-400/60 px-2 py-1 text-center">
+                ${adm ? `<button onclick="openBonModal('${item.id}')" class="rounded-md border border-emerald-500/40 bg-white/85 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900 hover:bg-orange-100 hover:text-orange-900">+ Isi</button>` : `<span class="text-[11px] text-slate-400">-</span>`}
+              </td>`}
+            <td class="sticky ${adm?'right-[112px]':'right-0'} z-10 w-[52px] min-w-[52px] whitespace-nowrap border-l border-r border-slate-400/40 px-1 py-1.5 text-center shadow-[-3px_0_6px_-2px_rgba(15,23,42,0.18)] ${stickyBg}">${sisaBadge}</td>
+            ${adm ? `<td class="sticky right-0 z-10 w-[112px] min-w-[112px] whitespace-nowrap px-1 py-1 text-center ${stickyBg}">
+              <div class="inline-flex items-center gap-0.5">
+                ${first ? `
+                  <button onclick="openBonModal('${item.id}')" title="Tambah Pengambilan / Bon" class="rounded border border-orange-300 bg-orange-50 px-1 py-0.5 text-[10px] font-bold text-orange-900 hover:bg-orange-100">+Bon</button>
+                  <button onclick="quickPasteBon('${item.id}')" title="Paste Bon L–Q dari clipboard ke baris ini" class="rounded border border-blue-300 bg-blue-50 px-1 py-0.5 text-[10px] font-bold text-blue-800 hover:bg-blue-100">&#128203;</button>
+                  ${bon ? `<button onclick="copySingleBon('${item.id}','${bon.id}')" title="Copy Bon L–Q baris ini" class="rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100">&#10697;</button>` : ''}
+                  <button onclick="toggleUrgent('${item.id}')" title="${isUrgent?'Kembalikan ke Reguler':'Pindah ke Urgent'}" class="rounded px-0.5 py-0.5 text-[11px] ${isUrgent?'text-rose-600':'text-slate-600 hover:text-rose-700'}">&#9888;</button>
+                  <button onclick="deleteItem('${item.id}')" title="Hapus" class="rounded px-0.5 py-0.5 text-[11px] text-slate-500 hover:text-red-700">&#128465;</button>
+                ` : `
+                  <button onclick="copySingleBon('${item.id}','${bon.id}')" title="Copy Bon L–Q baris ini" class="rounded border border-emerald-300 bg-emerald-50 px-1 py-0.5 text-[10px] font-bold text-emerald-800">&#10697;</button>
+                  <button onclick="openBonModal('${item.id}','${bon.id}')" class="rounded border border-orange-300 bg-orange-50 px-1 py-0.5 text-[9.5px] font-bold text-orange-800">Edit</button>
+                `}
+              </div>
+            </td>` : ''}
+          </tr>`;
+        }).join('');
+      }).join('');
+    }
+
+    // Fast-response in-place search updater (ZERO focus loss!)
+    function onTableSearchInput(val, isUrgent) {
+      UI.search = val;
+      const { scoped, filtered } = getScopedFilteredItems(isUrgent);
+      const tbody = document.getElementById('mainTableBody');
+      if (tbody) tbody.innerHTML = buildTableRowsHtml(filtered, isUrgent);
+      const cnt = document.getElementById('mainTableCount');
+      if (cnt) cnt.innerHTML = `Menampilkan <strong>${filtered.length}</strong> / <strong>${scoped.length}</strong> baris`;
+    }
+
+    function renderTableView(isUrgent) {
+      const { scoped, filtered } = getScopedFilteredItems(isUrgent);
+      const headers = getHeaders();
+      const stSet = new Set(), tggSet = new Set();
+      let belum=0, sebagian=0, selesai=0, lebih=0, totQty=0, totBon=0;
+      scoped.forEach(it => {
+        if (it.stasiun) stSet.add(it.stasiun);
+        (it.bons || []).forEach(b => { if (b.stasiun) stSet.add(b.stasiun); });
+        if (it.tggJawab) tggSet.add(it.tggJawab);
+        totQty += Number(it.qty) || 0; totBon += getTotalBon(it);
+        const st = getStatus(it);
+        if (st === 'belum') belum++; else if (st === 'sebagian') sebagian++; else if (st === 'lebih') lebih++; else selesai++;
+      });
+
+      const letters = 'ABCDEFGHIJKLMNOPQ'.split('');
+      const hasCustomH = DEFAULT_HEADERS.some((d,i) => STATE.settings.columnHeaders && STATE.settings.columnHeaders[i] && STATE.settings.columnHeaders[i] !== d);
+
+      const adm = isAdminUser();
+      const headerCell = (idx, cls) => {
+        const pos = idx + 1;
+        const stAttr = pos <= 6 ? freezeLeftStyle(pos) : '';
+        const stCls = pos <= 6 ? freezeLeftCls(pos, true) : '';
+        const isEd = adm && UI.editingCell && UI.editingCell.kind === 'header' && UI.editingCell.colIdx === idx;
+        return `<th ${stAttr} ${adm?`ondblclick="startHeaderEdit(${idx})" title="2× klik untuk edit judul kolom"`:''} class="${cls} ${stCls} ${adm?'cursor-pointer hover:brightness-95':''} select-none">${
+          isEd ? `<input id="inlineEditInput" type="text" value="${esc(headers[idx])}" onblur="commitInlineEdit()" onkeydown="inlineKey(event)" class="w-full min-w-[75px] rounded border-2 border-blue-500 bg-white px-1 py-0.5 text-center text-xs font-bold uppercase text-slate-900" />` : esc(headers[idx])
+        }</th>`;
+      };
+
+      const rowsHtml = buildTableRowsHtml(filtered, isUrgent);
+
+      return `
+        ${isUrgent ? `
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-rose-300 bg-gradient-to-r from-rose-50 to-orange-50 px-5 py-3">
+            <div>
+              <h2 class="text-sm font-bold text-rose-950">Halaman Khusus Barang Urgent (Tanpa Batas Tanggal / Bulan)</h2>
+              <p class="text-xs text-rose-800/80">Semua barang urgent dari tanggal mana pun ditampilkan di sini dengan format &amp; aturan yang sama.</p>
+            </div>
+            ${adm ? `<div class="flex gap-2">
+              <button onclick="UI.inputScope='urgent';UI.pasteOpts.targetScope='urgent';setTab('paste')" class="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700">Paste Urgent</button>
+              <button onclick="UI.inputScope='urgent';UI.manualMode='masuk';setTab('manual')" class="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-50">+ Urgent Manual</button>
+            </div>` : ''}
+          </div>` : ''}
+
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div class="rounded-xl border border-slate-200 bg-white px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-500">${isUrgent?'Total Urgent':'Item Masuk'}</div><div class="mt-1 font-mono text-2xl font-bold">${scoped.length}</div></div>
+          <div class="rounded-xl border border-emerald-300 bg-[#dcfce7] px-4 py-3"><div class="text-[11px] font-bold uppercase text-emerald-900">Belum Diambil</div><div class="mt-1 flex items-baseline gap-1.5"><span class="font-mono text-2xl font-bold text-emerald-950">${belum}</span><span class="text-xs text-emerald-800">item</span></div></div>
+          <div class="rounded-xl border border-amber-300 bg-[#fef3c7] px-4 py-3"><div class="text-[11px] font-bold uppercase text-amber-900">Masih Ada Sisa</div><div class="mt-1 flex items-baseline gap-1.5"><span class="font-mono text-2xl font-bold text-amber-950">${sebagian}</span><span class="text-xs text-amber-800">item</span></div></div>
+          <div class="rounded-xl border border-slate-700 bg-[#334155] px-4 py-3 text-white"><div class="text-[11px] font-bold uppercase text-emerald-300">Sudah Habis</div><div class="mt-1 flex items-baseline gap-1.5"><span class="font-mono text-2xl font-bold">${selesai}</span><span class="text-xs text-slate-300">item</span></div></div>
+          <div class="col-span-2 lg:col-span-1 rounded-xl border border-slate-200 bg-white px-4 py-3"><div class="text-[11px] font-semibold uppercase text-slate-500">QTY Masuk / Bon</div><div class="mt-1 font-mono text-lg font-bold">${formatQty(totQty)} <span class="text-slate-300">/</span> <span class="text-red-600">${formatQty(totBon)}</span></div></div>
+        </div>
+
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+            <div class="flex flex-1 flex-wrap items-center gap-2">
+              <input id="mainSearchInput" type="text" value="${esc(UI.search)}" oninput="onTableSearchInput(this.value,${isUrgent})" placeholder="Cari kode, nama, supplier, NOSP, penerima..." class="min-w-[220px] flex-1 max-w-sm rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs focus:border-emerald-600 focus:bg-white focus:outline-none" />
+              <select onchange="UI.statusFilter=this.value;renderAll()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                <option value="all" ${UI.statusFilter==='all'?'selected':''}>Semua Status (${scoped.length})</option>
+                <option value="belum" ${UI.statusFilter==='belum'?'selected':''}>Belum Diambil (${belum})</option>
+                <option value="sebagian" ${UI.statusFilter==='sebagian'?'selected':''}>Masih Ada Sisa (${sebagian})</option>
+                <option value="selesai" ${UI.statusFilter==='selesai'?'selected':''}>Habis / Lunas (${selesai+lebih})</option>
+              </select>
+              <select onchange="UI.stasiunFilter=this.value;renderAll()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                <option value="ALL">Semua Stasiun</option>
+                ${[...stSet].sort().map(s => `<option value="${esc(s)}" ${UI.stasiunFilter===s?'selected':''}>${esc(s)}</option>`).join('')}
+              </select>
+              <select onchange="UI.tggFilter=this.value;renderAll()" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                <option value="ALL">Semua Tgg Jawab</option>
+                ${[...tggSet].sort().map(t => `<option value="${esc(t)}" ${UI.tggFilter===t?'selected':''}>${esc(t)}</option>`).join('')}
+              </select>
+              <select onchange="UI.freezeUntil=Number(this.value);renderAll()" title="Freeze panel: kunci kolom kiri agar tetap terlihat saat digeser" class="rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${UI.freezeUntil>0?'border-blue-400 bg-blue-50 text-blue-900':'border-slate-300 bg-white text-slate-700'}">
+                <option value="0" ${UI.freezeUntil===0?'selected':''}>Freeze Panel: Off</option>
+                <option value="1" ${UI.freezeUntil===1?'selected':''}>Freeze s/d A (${esc(headers[0])})</option>
+                <option value="2" ${UI.freezeUntil===2?'selected':''}>Freeze s/d B (${esc(headers[1])})</option>
+                <option value="3" ${UI.freezeUntil===3?'selected':''}>Freeze s/d C (${esc(headers[2])})</option>
+                <option value="4" ${UI.freezeUntil===4?'selected':''}>Freeze s/d D (${esc(headers[3])})</option>
+                <option value="5" ${UI.freezeUntil===5?'selected':''}>Freeze s/d E (${esc(headers[4])})</option>
+                <option value="6" ${UI.freezeUntil===6?'selected':''}>Freeze s/d F (${esc(headers[5])})</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${adm && hasCustomH ? `<button onclick="resetHeaders()" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-500 hover:text-slate-900">Reset Header</button>` : ''}
+            </div>
+          </div>
+
+          <div class="sheet-scroll max-h-[62vh] overflow-auto">
+            <table class="w-full min-w-[1400px] border-collapse text-left text-[12px]">
+              <thead class="sticky top-0 z-20">
+                <tr class="bg-slate-100 text-[10px] font-semibold text-slate-500">
+                  <th ${freezeLeftStyle(0)} class="sticky left-0 z-30 border-b border-r border-slate-300 bg-slate-100 px-1 py-0.5 text-center ${freezeLeftCls(0,true)}">#</th>
+                  ${letters.slice(0,11).map((l,i)=>`<th ${i<6?freezeLeftStyle(i+1):''} class="border-b border-r border-slate-300 bg-slate-100 px-2 py-0.5 text-center ${i<6?freezeLeftCls(i+1,true):''}">${l}</th>`).join('')}
+                  ${letters.slice(11,17).map(l=>`<th class="border-b border-r border-orange-300 bg-orange-50 px-2 py-0.5 text-center text-orange-800">${l}</th>`).join('')}
+                  <th class="sticky ${adm?'right-[112px]':'right-0'} z-30 w-[52px] min-w-[52px] border-b border-l border-r border-slate-300 bg-slate-100 px-1 py-0.5 text-center">Sisa</th>
+                  ${adm ? `<th class="sticky right-0 z-30 w-[112px] min-w-[112px] border-b border-slate-300 bg-slate-100 px-1 py-0.5 text-center">Aksi</th>` : ''}
+                </tr>
+                <tr class="text-[11px] font-bold uppercase tracking-tight">
+                  <th ${freezeLeftStyle(0)} class="th-masuk sticky left-0 z-30 border-b border-r border-slate-400/60 px-1 py-2 text-center ${freezeLeftCls(0,true)}">No</th>
+                  ${headers.slice(0,11).map((_,i)=>headerCell(i,'th-masuk whitespace-nowrap border-b border-r border-slate-400/60 px-2.5 py-2 text-center')).join('')}
+                  ${headers.slice(11,17).map((_,i)=>headerCell(i+11,'th-bon whitespace-nowrap border-b border-r border-orange-400/60 px-2.5 py-2 text-center')).join('')}
+                  <th class="sticky ${adm?'right-[112px]':'right-0'} z-30 w-[52px] min-w-[52px] whitespace-nowrap border-b border-l border-r border-slate-400/60 bg-slate-200 px-1 py-2 text-center shadow-[-3px_0_6px_-2px_rgba(15,23,42,0.18)]">SISA</th>
+                  ${adm ? `<th class="sticky right-0 z-30 w-[112px] min-w-[112px] whitespace-nowrap border-b border-slate-400/60 bg-slate-200 px-1.5 py-2 text-center">Aksi</th>` : ''}
+                </tr>
+              </thead>
+              <tbody id="mainTableBody">${rowsHtml}</tbody>
+            </table>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2 text-[11px] text-slate-600">
+            <div class="flex flex-wrap items-center gap-3">
+              <span id="mainTableCount">Menampilkan <strong>${filtered.length}</strong> / <strong>${scoped.length}</strong> baris</span>
+              <span class="inline-flex items-center gap-1"><span class="h-3 w-3 rounded bg-[#86efac] border border-emerald-400"></span> Belum Diambil</span>
+              <span class="inline-flex items-center gap-1"><span class="h-3 w-3 rounded bg-[#facc15] border border-amber-500"></span> Masih Ada Sisa</span>
+              <span class="inline-flex items-center gap-1"><span class="h-3 w-3 rounded bg-[#334155]"></span> Habis</span>
+              <span class="inline-flex items-center gap-1"><span class="h-3 w-3 rounded bg-[#ef4444]"></span> Lebih</span>
+            </div>
+            <div>Tips: <strong>2× klik sel / header</strong> untuk edit langsung • klik ikon &#128203; di sebelah <strong>+Bon</strong> untuk paste bon L–Q</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Inline editing
+    function focusInline() { setTimeout(() => { const el = document.getElementById('inlineEditInput'); if (el) { el.focus(); if (el.select) el.select(); } }, 15); }
+    function startHeaderEdit(colIdx) { UI.editingCell = { kind:'header', colIdx }; renderAll(); focusInline(); }
+    function startItemEdit(itemId, field) { UI.editingCell = { kind:'item', itemId, field }; renderAll(); focusInline(); }
+    function startBonEdit(itemId, bonId, field) { UI.editingCell = { kind:'bon', itemId, bonId, field }; renderAll(); focusInline(); }
+    function inlineKey(e) { if (e.key === 'Enter') { e.preventDefault(); commitInlineEdit(); } else if (e.key === 'Escape') { UI.editingCell = null; renderAll(); } }
+    function commitInlineEdit() {
+      const cell = UI.editingCell;
+      if (!cell) return;
+      const inp = document.getElementById('inlineEditInput');
+      const val = inp ? inp.value : '';
+      UI.editingCell = null;
+
+      if (cell.kind === 'header') {
+        const next = getHeaders();
+        next[cell.colIdx] = val.trim() || DEFAULT_HEADERS[cell.colIdx];
+        STATE.settings.columnHeaders = next;
+        callServer('updateSettings', [{ columnHeaders: next }], 'Menyimpan header...');
+        return;
+      }
+      if (cell.kind === 'item') {
+        const it = STATE.items.find(x => x.id === cell.itemId);
+        if (!it) { renderAll(); return; }
+        const upd = Object.assign({}, it);
+        if (cell.field === 'qty') upd.qty = Math.max(0, parseNum(val));
+        else if (cell.field === 'tgl') { if (!val) { renderAll(); return; } upd.tgl = val; upd.monthKey = val.slice(0,7); }
+        else if (cell.field === 'stasiun' || cell.field === 'tggJawab') upd[cell.field] = val.trim().toUpperCase();
+        else if (cell.field === 'kodeBarang') {
+          upd.kodeBarang = val.trim();
+          if (!isNonCode(upd.kodeBarang)) {
+            const found = buildMasterIndex().get(normCode(upd.kodeBarang));
+            if (found) {
+              upd.namaBarang = found.namaBarang;
+              if (found.spesifikasi) upd.keterangan = found.spesifikasi;
+              if (found.satuan) upd.satuan = found.satuan;
+              upd.matchStatus = 'exact';
+            } else upd.matchStatus = 'unmatched';
+          } else upd.matchStatus = 'non_code';
+        } else upd[cell.field] = val.trim();
+        Object.assign(it, upd);
+        callServer('updateIncomingItem', [upd], 'Menyimpan perubahan...');
+        return;
+      }
+      if (cell.kind === 'bon') {
+        const it = STATE.items.find(x => x.id === cell.itemId);
+        const bon = it && (it.bons || []).find(b => b.id === cell.bonId);
+        if (!bon) { renderAll(); return; }
+        const updBon = Object.assign({}, bon);
+        if (cell.field === 'jmlBon') { const n = parseNum(val); if (n <= 0) { renderAll(); return; } updBon.jmlBon = n; }
+        else if (cell.field === 'tglBon') { if (!val) { renderAll(); return; } updBon.tglBon = val; }
+        else updBon[cell.field] = val.trim().toUpperCase();
+        Object.assign(bon, updBon);
+        callServer('saveBonItem', [cell.itemId, updBon, cell.bonId], 'Menyimpan bon...');
+      }
+    }
+    function resetHeaders() {
+      STATE.settings.columnHeaders = DEFAULT_HEADERS.slice();
+      callServer('updateSettings', [{ columnHeaders: DEFAULT_HEADERS.slice() }], 'Mereset header...');
+    }
+    function toggleUrgent(id) {
+      const it = STATE.items.find(x => x.id === id);
+      if (!it) return;
+      it.isUrgent = !it.isUrgent;
+      callServer('toggleUrgentItem', [id], 'Memindahkan status urgent...', () => showToast(it.isUrgent?'Dipindahkan ke Barang Urgent':'Dikembalikan ke Reguler','info'));
+    }
+    function deleteItem(id) {
+      const it = STATE.items.find(x => x.id === id);
+      if (!it || !confirm(`Hapus barang "${it.namaBarang}"?`)) return;
+      STATE.items = STATE.items.filter(x => x.id !== id);
+      callServer('deleteIncomingItem', [id], 'Menghapus data...', () => showToast('Barang dihapus.','info'));
+    }
+
+    // =========================================================================
+    // COPY / PASTE BON & EXPORT XLSX
+    // =========================================================================
+    function buildSingleBonTSV(bon) {
+      return [formatTglBon(bon.tglBon), bon.jmlBon, bon.stasiun, bon.penerima, bon.diberikan, bon.proses].join('\t');
+    }
+    function copySingleBon(itemId, bonId) {
+      const it = STATE.items.find(x => x.id === itemId);
+      const bon = it && (it.bons || []).find(b => b.id === bonId);
+      if (!bon) return;
+      navigator.clipboard.writeText(buildSingleBonTSV(bon))
+        .then(() => showToast(`Bon ${bon.penerima} (${formatQty(bon.jmlBon)}) disalin. Paste di kolom L Excel.`))
+        .catch(() => showToast('Gagal menyalin ke clipboard','error'));
+    }
+    function copyBonOnlyTSV(isUrgent) {
+      const { filtered } = getScopedFilteredItems(isUrgent);
+      const lines = UI.includeCopyHeader ? [getHeaders().slice(11,17).join('\t')] : [];
+      filtered.forEach(it => {
+        if (!it.bons || it.bons.length === 0) lines.push('\t\t\t\t\t');
+        else it.bons.forEach(b => lines.push(buildSingleBonTSV(b)));
+      });
+      navigator.clipboard.writeText(lines.join('\n'))
+        .then(() => showToast('Kolom Bon (L–Q) disalin! Klik sel L di Excel lalu Ctrl+V.'))
+        .catch(() => showToast('Gagal menyalin','error'));
+    }
+    function copyAllTSV(isUrgent) {
+      const { filtered } = getScopedFilteredItems(isUrgent);
+      const lines = UI.includeCopyHeader ? [getHeaders().join('\t')] : [];
+      filtered.forEach(it => {
+        const sub = (it.bons && it.bons.length > 0) ? it.bons : [null];
+        sub.forEach((b,i) => {
+          lines.push([
+            i>0?'':formatTglMasuk(it.tgl), i>0?'':it.supplier, i>0?'':it.kodeBarang, i>0?'':it.namaBarang,
+            i>0?'':it.keterangan, i>0?'':it.qty, i>0?'':it.satuan, i>0?'':it.nosp, i>0?'':it.no,
+            i>0?'':it.stasiun, i>0?'':it.tggJawab,
+            b?formatTglBon(b.tglBon):'', b?b.jmlBon:'', b?b.stasiun:'', b?b.penerima:'', b?b.diberikan:'', b?b.proses:''
+          ].join('\t'));
+        });
+      });
+      navigator.clipboard.writeText(lines.join('\n'))
+        .then(() => showToast(`${filtered.length} baris (A–Q) disalin.`))
+        .catch(() => showToast('Gagal menyalin','error'));
+    }
+
+    async function quickPasteBon(itemId) {
+      const it = STATE.items.find(x => x.id === itemId);
+      if (!it) return;
+      try {
+        const text = await navigator.clipboard.readText();
+        const line = text.replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').find(l => l.trim());
+        if (!line) { openBonModal(itemId); showToast('Clipboard kosong — tempel manual di popup Bon.','info'); return; }
+        const cols = line.split('\t').map(c => c.trim().replace(/^'+/,''));
+        if (cols.length < 2) { openBonModal(itemId); showToast('Format clipboard tidak dikenali.','info'); return; }
+        const jml = parseNum(cols[1]);
+        if (jml <= 0) { openBonModal(itemId); return; }
+        const bon = {
+          id: uid('bon'),
+          tglBon: parseDate(cols[0]) || getTodayISO(),
+          jmlBon: jml,
+          stasiun: (cols[2] || it.stasiun || '').toUpperCase(),
+          penerima: (cols[3] || '').toUpperCase(),
+          diberikan: (cols[4] || it.tggJawab || '').toUpperCase(),
+          proses: (cols[5] || '').toUpperCase(),
+          createdAt: Date.now()
+        };
+        it.bons = it.bons || [];
+        it.bons.push(bon);
+        callServer('saveBonItem', [itemId, bon, ''], 'Menyimpan bon paste...', () => showToast(`Bon ${bon.penerima} (${formatQty(bon.jmlBon)}) ditempel!`));
+      } catch(e) {
+        openBonModal(itemId);
+        showToast('Silakan Ctrl+V di kotak Paste cepat dalam popup Bon.','info');
+      }
+    }
+
+    async function exportCurrentViewXlsx() {
+      const isUrgent = UI.tab === 'urgent';
+      const target = STATE.items
+        .filter(i => isUrgent ? Boolean(i.isUrgent) : (!i.isUrgent && i.monthKey === STATE.settings.activeMonth))
+        .sort((a,b) => (a.tgl||'').localeCompare(b.tgl||''));
+      if (target.length === 0) { showToast('Belum ada data untuk di-export.','info'); return; }
+
+      try {
+        const wb = new ExcelJS.Workbook();
+        const title = isUrgent ? 'Barang Urgent' : getMonthLabel(STATE.settings.activeMonth);
+        const ws = wb.addWorksheet(title.slice(0,31), { views:[{state:'frozen',ySplit:1}] });
+        const hdr = ws.addRow(getHeaders());
+        hdr.height = 24;
+        const border = { top:{style:'thin',color:{argb:'FF94A3B8'}}, left:{style:'thin',color:{argb:'FF94A3B8'}}, bottom:{style:'thin',color:{argb:'FF94A3B8'}}, right:{style:'thin',color:{argb:'FF94A3B8'}} };
+        hdr.eachCell((cell, col) => {
+          cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb: col >= 12 ? 'FFF6B485' : 'FFC5D9A4' } };
+          cell.font = { bold:true, size:10 };
+          cell.alignment = { vertical:'middle', horizontal:'center' };
+          cell.border = border;
+        });
+
+        target.forEach(it => {
+          const st = getStatus(it);
+          const rowBg = st==='selesai'?'FF334155':st==='sebagian'?'FFFEF3C7':st==='lebih'?'FFFEE2E2':'FFDCFCE7';
+          const mBg = st==='selesai'?'FF0F172A':st==='sebagian'?'FFFACC15':st==='lebih'?'FFEF4444':'FF86EFAC';
+          const txt = st==='selesai'?'FFF8FAFC':'FF0F172A';
+          const bTxt = st==='selesai'?'FF86EFAC':st==='sebagian'?'FF78350F':'FFDC2626';
+          const subs = (it.bons && it.bons.length > 0) ? it.bons : [null];
+          subs.forEach((b, i) => {
+            const r = ws.addRow([
+              i>0?'':formatTglMasuk(it.tgl), i>0?'':it.supplier, i>0?'':it.kodeBarang, i>0?'':it.namaBarang,
+              i>0?'':it.keterangan, i>0?'':it.qty, i>0?'':it.satuan, i>0?'':it.nosp, i>0?'':it.no,
+              i>0?'':it.stasiun, i>0?'':it.tggJawab,
+              b?formatTglBon(b.tglBon):'', b?b.jmlBon:'', b?b.stasiun:'', b?b.penerima:'', b?b.diberikan:'', b?b.proses:''
+            ]);
+            r.eachCell((cell, col) => {
+              cell.border = border;
+              cell.fill = { type:'pattern', pattern:'solid', fgColor:{ argb: col === 13 ? mBg : rowBg } };
+              cell.font = { size:10, bold: col >= 12 && Boolean(b), color:{ argb: col >= 12 && b ? bTxt : txt } };
+              cell.alignment = { vertical:'middle', horizontal: col===6?'right':(col===2||col===4||col===5)?'left':'center' };
+            });
+          });
+        });
+
+        ws.columns = [13,18,13,32,32,9,9,13,14,16,12,12,10,14,14,12,12].map(w => ({ width: w }));
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = isUrgent ? 'Barang_Urgent.xlsx' : `Barang_Masuk_Bon_${title.replace(/\s+/g,'_')}.xlsx`;
+        a.click();
+        showToast(`File ${a.download} berhasil diunduh.`);
+      } catch(e) {
+        showToast('Gagal export Excel: ' + e.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // MODAL: BON (PENGAMBILAN BARANG)
+    // =========================================================================
+    function openBonModal(itemId, editingBonId = '') {
+      const it = STATE.items.find(x => x.id === itemId);
+      if (!it) return;
+      const eb = editingBonId ? (it.bons || []).find(b => b.id === editingBonId) : null;
+      const maxAvail = Math.max(0, Math.round((it.qty - (getTotalBon(it) - (eb ? eb.jmlBon : 0))) * 1000) / 1000);
+      const mkDatalist = (f) => `<datalist id="dl_${f}">${(STATE.history[f]||[]).slice(0,30).map(e=>`<option value="${esc(e.value)}">`).join('')}</datalist>`;
+
+      document.getElementById('modalRoot').innerHTML = `
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+          <div class="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-orange-200 bg-[#fde6d2] px-5 py-3">
+              <div>
+                <h2 class="text-sm font-bold text-orange-950">${eb?'Edit Pengambilan / Bon':'Input Pengambilan / Bon Barang'}</h2>
+                <p class="text-[11px] text-orange-800">${esc(it.kodeBarang || 'NON-KODE')} • ${esc(it.namaBarang)} (Sisa: ${formatQty(maxAvail)} ${esc(it.satuan)})</p>
+              </div>
+              <button onclick="closeModal()" class="text-orange-900 font-bold text-lg">✕</button>
+            </div>
+            <form onsubmit="submitBonModal(event,'${itemId}','${editingBonId}')" class="space-y-3 p-5">
+              ${!eb ? `
+                <div class="rounded-lg border border-dashed border-orange-300 bg-orange-50/50 px-3 py-2">
+                  <div class="mb-1 text-[10px] font-bold uppercase text-orange-900">Paste cepat baris L–Q dari Excel</div>
+                  <input type="text" onpaste="handleBonQuickPasteInput(event)" placeholder="Ctrl+V: TGL BON [Tab] JML BON [Tab] STASIUN [Tab] PENERIMA [Tab] DIBERIKAN [Tab] PROSES" class="w-full rounded border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-mono focus:outline-none" />
+                </div>` : ''}
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="mb-1 block text-xs font-semibold">TGL BON *</label><input id="mb_tgl" type="date" required value="${esc(eb?eb.tglBon:getTodayISO())}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-red-600" /></div>
+                <div><label class="mb-1 block text-xs font-semibold">JML BON *</label><input id="mb_jml" type="number" step="any" min="0.001" required value="${eb?eb.jmlBon:(maxAvail>0?maxAvail:'')}" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm font-bold text-red-600" /></div>
+                <div><label class="mb-1 block text-xs font-semibold">STASIUN</label><input id="mb_st" list="dl_stasiun" value="${esc(eb?eb.stasiun:it.stasiun)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium uppercase text-red-600" />${mkDatalist('stasiun')}</div>
+                <div><label class="mb-1 block text-xs font-semibold">PENERIMA *</label><input id="mb_pen" list="dl_penerima" required value="${esc(eb?eb.penerima:'')}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium uppercase text-red-600" />${mkDatalist('penerima')}</div>
+                <div><label class="mb-1 block text-xs font-semibold">DIBERIKAN</label><input id="mb_dib" list="dl_diberikan" value="${esc(eb?eb.diberikan:it.tggJawab)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium uppercase text-red-600" />${mkDatalist('diberikan')}</div>
+                <div><label class="mb-1 block text-xs font-semibold">PROSES</label><input id="mb_pro" list="dl_proses" value="${esc(eb?eb.proses:'')}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium uppercase text-red-600" />${mkDatalist('proses')}</div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <div class="flex gap-2">
+                  ${eb ? `<button type="button" onclick="deleteBon('${itemId}','${editingBonId}')" class="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Hapus</button>` : ''}
+                  <button type="button" onclick="copyBonFromModal()" class="rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-900">Copy L–Q</button>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" onclick="closeModal()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium">Batal</button>
+                  <button type="submit" class="rounded-lg bg-orange-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-700">Simpan Bon</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>`;
+    }
+    function handleBonQuickPasteInput(e) {
+      const text = e.clipboardData.getData('text');
+      const line = String(text||'').replace(/\r\n/g,'\n').replace(/\r/g,'\n').split('\n').find(l => l.trim());
+      if (!line) return;
+      const c = line.split('\t').map(x => x.trim().replace(/^'+/,''));
+      if (c.length < 2) return;
+      e.preventDefault();
+      const dt = parseDate(c[0]); if (dt) document.getElementById('mb_tgl').value = dt;
+      const q = parseNum(c[1]); if (q > 0) document.getElementById('mb_jml').value = q;
+      if (c[2]) document.getElementById('mb_st').value = c[2].toUpperCase();
+      if (c[3]) document.getElementById('mb_pen').value = c[3].toUpperCase();
+      if (c[4]) document.getElementById('mb_dib').value = c[4].toUpperCase();
+      if (c[5]) document.getElementById('mb_pro').value = c[5].toUpperCase();
+      showToast('Baris L–Q berhasil ditempel ke form!','info');
+    }
+    function copyBonFromModal() {
+      const b = {
+        tglBon: document.getElementById('mb_tgl').value,
+        jmlBon: document.getElementById('mb_jml').value,
+        stasiun: document.getElementById('mb_st').value.toUpperCase(),
+        penerima: document.getElementById('mb_pen').value.toUpperCase(),
+        diberikan: document.getElementById('mb_dib').value.toUpperCase(),
+        proses: document.getElementById('mb_pro').value.toUpperCase()
+      };
+      navigator.clipboard.writeText(buildSingleBonTSV(b)).then(() => showToast('Format L–Q disalin!'));
+    }
+    function submitBonModal(e, itemId, editingBonId) {
+      e.preventDefault();
+      const bon = {
+        id: editingBonId || uid('bon'),
+        tglBon: document.getElementById('mb_tgl').value,
+        jmlBon: parseNum(document.getElementById('mb_jml').value),
+        stasiun: document.getElementById('mb_st').value.trim().toUpperCase(),
+        penerima: document.getElementById('mb_pen').value.trim().toUpperCase(),
+        diberikan: document.getElementById('mb_dib').value.trim().toUpperCase(),
+        proses: document.getElementById('mb_pro').value.trim().toUpperCase(),
+        createdAt: Date.now()
+      };
+      if (bon.jmlBon <= 0) return;
+      const it = STATE.items.find(x => x.id === itemId);
+      if (it) {
+        it.bons = it.bons || [];
+        if (editingBonId) it.bons = it.bons.map(b => b.id === editingBonId ? bon : b);
+        else it.bons.push(bon);
+      }
+      closeModal();
+      callServer('saveBonItem', [itemId, bon, editingBonId || ''], 'Menyimpan bon...', () => showToast(`Pengambilan oleh ${bon.penerima} tersimpan.`));
+    }
+    function deleteBon(itemId, bonId) {
+      if (!confirm('Hapus data bon ini?')) return;
+      const it = STATE.items.find(x => x.id === itemId);
+      if (it) it.bons = (it.bons || []).filter(b => b.id !== bonId);
+      closeModal();
+      callServer('deleteBonItem', [bonId], 'Menghapus bon...', () => showToast('Data bon dihapus.','info'));
+    }
+    function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+
+    // =========================================================================
+    // VIEW: COPY-PASTE EXCEL
+    // =========================================================================
+    function renderPasteView() {
+      const rows = UI.pasteRows;
+      const filtered = UI.pasteFilter === 'all' ? rows : rows.filter(r => r.matchStatus === UI.pasteFilter);
+      const cnt = st => rows.filter(r => r.matchStatus === st).length;
+      const inc = rows.filter(r => r.include).length;
+      const totalMis = rows.filter(r => r.include && r.hasDbMismatch).length;
+      const pendingMis = rows.filter(r => r.include && r.hasDbMismatch && r.mismatchChoice === 'pending').length;
+      return `
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Copy-Paste Langsung dari Excel (A–J + opsional TGG JAWAB)</h2>
+            <p class="text-xs text-slate-500">Blok baris di Excel → Ctrl+C → tempel (Ctrl+V) di bawah. TGL, SUPPLIER, NOSP, NO, dan STASIUN otomatis diteruskan ke baris bawah dalam vendor yang sama. Database saat ini: <strong>${STATE.masterDb.length}</strong> barang.</p>
+          </div>
+          <textarea id="pasteArea" rows="5" oninput="onPasteInput(this.value)" placeholder="Tempel (Ctrl+V) baris Excel di sini..." class="w-full rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/20 p-3 font-mono text-xs focus:border-emerald-600 focus:bg-white focus:outline-none">${esc(UI.pasteRaw)}</textarea>
+          <div class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 lg:grid-cols-12 lg:items-center">
+            <div class="flex flex-wrap gap-x-4 gap-y-2 text-xs lg:col-span-7">
+              <label><input type="checkbox" ${UI.pasteOpts.fillDownDateSupplier?'checked':''} onchange="UI.pasteOpts.fillDownDateSupplier=this.checked;reparse()" /> Teruskan TGL &amp; Supplier</label>
+              <label><input type="checkbox" ${UI.pasteOpts.fillDownDocFields?'checked':''} onchange="UI.pasteOpts.fillDownDocFields=this.checked;reparse()" /> Teruskan NOSP / NO / Stasiun</label>
+              <label><input type="checkbox" ${UI.pasteOpts.cleanLeadingApostrophe?'checked':''} onchange="UI.pasteOpts.cleanLeadingApostrophe=this.checked;reparse()" /> Hapus ' awal</label>
+              <label><input type="checkbox" ${UI.pasteOpts.clearLoneZeroKeterangan?'checked':''} onchange="UI.pasteOpts.clearLoneZeroKeterangan=this.checked;reparse()" /> Hapus 0 tunggal Keterangan</label>
+            </div>
+            <div class="grid grid-cols-3 gap-2 lg:col-span-5">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500">Tujuan</label>
+                <select onchange="UI.pasteOpts.targetScope=this.value;reparse()" class="w-full rounded-lg border px-2 py-1 text-xs font-bold ${UI.pasteOpts.targetScope==='urgent'?'border-rose-400 bg-rose-50 text-rose-800':'border-slate-300 bg-white'}">
+                  <option value="regular" ${UI.pasteOpts.targetScope==='regular'?'selected':''}>Reguler</option>
+                  <option value="urgent" ${UI.pasteOpts.targetScope==='urgent'?'selected':''}>Barang Urgent</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500">Default Tgg Jawab</label>
+                <input type="text" value="${esc(UI.pasteOpts.defaultTggJawab)}" oninput="UI.pasteOpts.defaultTggJawab=this.value;reparse()" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs uppercase" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500">Bulan</label>
+                <select onchange="UI.pasteOpts.monthMode=this.value;reparse()" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
+                  <option value="by_row_date" ${UI.pasteOpts.monthMode==='by_row_date'?'selected':''}>Sesuai TGL</option>
+                  <option value="force_active" ${UI.pasteOpts.monthMode==='force_active'?'selected':''}>${getMonthLabel(STATE.settings.activeMonth)}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+        ${totalMis > 0 ? `
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-5 py-3.5 ${pendingMis>0?'border-amber-400 bg-amber-50 text-amber-950':'border-blue-200 bg-blue-50 text-blue-950'}">
+            <div>
+              <div class="text-sm font-bold">${pendingMis>0 ? `⚠ Peringatan: ${pendingMis} baris memiliki Nama Barang / Spesifikasi berbeda dari Database!` : `✓ Semua ${totalMis} baris berbeda sudah dikonfirmasi.`}</div>
+              <p class="mt-0.5 text-xs">Pilih apakah perbaikan dari Database Barang perlu diterapkan atau tetap memakai teks asli Excel.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="applyAllPasteMismatches('apply_db')" class="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800">Terapkan Perbaikan DB (Semua)</button>
+              <button onclick="applyAllPasteMismatches('keep_original')" class="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-xs font-bold text-amber-950 hover:bg-amber-100">Pertahankan Asli Excel (Semua)</button>
+            </div>
+          </div>` : ''}
+        ${rows.length > 0 ? `
+          <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <div class="flex flex-wrap gap-1.5 text-xs">
+                <button onclick="UI.pasteFilter='all';renderAll()" class="rounded-full px-3 py-1 font-semibold ${UI.pasteFilter==='all'?'bg-slate-800 text-white':'bg-slate-100'}">Semua (${rows.length})</button>
+                <button onclick="UI.pasteFilter='corrected';renderAll()" class="rounded-full px-3 py-1 font-semibold ${UI.pasteFilter==='corrected'?'bg-blue-600 text-white':'bg-slate-100'}">Dikoreksi (${cnt('corrected')})</button>
+                <button onclick="UI.pasteFilter='exact';renderAll()" class="rounded-full px-3 py-1 font-semibold ${UI.pasteFilter==='exact'?'bg-emerald-600 text-white':'bg-slate-100'}">Sesuai (${cnt('exact')})</button>
+                <button onclick="UI.pasteFilter='unmatched';renderAll()" class="rounded-full px-3 py-1 font-semibold ${UI.pasteFilter==='unmatched'?'bg-amber-600 text-white':'bg-slate-100'}">Belum DB (${cnt('unmatched')})</button>
+                <button onclick="UI.pasteFilter='non_code';renderAll()" class="rounded-full px-3 py-1 font-semibold ${UI.pasteFilter==='non_code'?'bg-slate-600 text-white':'bg-slate-100'}">Non-Kode (${cnt('non_code')})</button>
+              </div>
+              <button onclick="savePastedRows()" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">Simpan ${inc} Baris</button>
+            </div>
+            <div class="sheet-scroll max-h-[50vh] overflow-auto">
+              <table class="w-full min-w-[1100px] border-collapse text-xs">
+                <thead class="bg-slate-100 text-[10px] font-bold uppercase text-slate-600">
+                  <tr><th class="p-2">✓</th><th class="p-2">Status DB</th><th class="p-2">TGL</th><th class="p-2">SUPPLIER</th><th class="p-2">KODE</th><th class="p-2">NAMA BARANG</th><th class="p-2">KET</th><th class="p-2">QTY</th><th class="p-2">SAT</th><th class="p-2">NOSP</th><th class="p-2">NO</th><th class="p-2">STASIUN</th><th class="p-2">TGG</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${filtered.map(r => `<tr>
+                    <td class="p-1.5 text-center"><input type="checkbox" ${r.include?'checked':''} onchange="togglePasteInclude('${r.rowId}',this.checked)" /></td>
+                    <td class="p-1.5 whitespace-nowrap">
+                      <span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${r.hasDbMismatch&&r.mismatchChoice==='pending'?'bg-amber-200 text-amber-950':r.matchStatus==='corrected'?'bg-blue-100 text-blue-800':r.matchStatus==='exact'?'bg-emerald-100 text-emerald-800':r.matchStatus==='unmatched'?'bg-amber-100 text-amber-800':'bg-slate-200 text-slate-700'}">${r.hasDbMismatch&&r.mismatchChoice==='pending'?'⚠ Beda vs DB':r.matchStatus}</span>
+                      ${r.hasDbMismatch?`<div class="mt-1 flex gap-1">
+                        <button onclick="setPasteRowChoice('${r.rowId}','apply_db')" class="rounded px-1.5 py-0.5 text-[9.5px] font-bold ${r.mismatchChoice==='apply_db'?'bg-blue-700 text-white':'bg-blue-50 text-blue-800 ring-1 ring-blue-300'}">Terapkan DB</button>
+                        <button onclick="setPasteRowChoice('${r.rowId}','keep_original')" class="rounded px-1.5 py-0.5 text-[9.5px] font-bold ${r.mismatchChoice==='keep_original'?'bg-amber-600 text-white':'bg-amber-50 text-amber-900 ring-1 ring-amber-300'}">Pakai Asli</button>
+                      </div>`:(r.matchStatus==='corrected'?`<button onclick="toggleUseOrig('${r.rowId}')" class="block text-[10px] text-blue-700 hover:underline">${r.useOriginal?'Pakai DB':'Pakai Asli'}</button>`:'')}
+                    </td>
+                    <td class="p-1.5 whitespace-nowrap font-mono">${esc(r.tgl)}</td>
+                    <td class="p-1.5 whitespace-nowrap">${esc(r.supplier)}</td>
+                    <td class="p-1.5 font-mono font-bold">${esc(r.kodeBarang)}</td>
+                    <td class="p-1.5 font-medium">${esc(r.namaBarang)}${r.namaMismatch&&r.matchedMaster?`<div class="mt-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-900 ring-1 ring-amber-200">${r.useOriginal?`DB: <strong>${esc(r.matchedMaster.namaBarang)}</strong>`:`Asli: <span class="line-through">${esc(r.originalNama)}</span>`}</div>`:''}</td>
+                    <td class="p-1.5">${esc(r.keterangan)}${r.specMismatch&&r.matchedMaster?`<div class="mt-0.5 rounded bg-amber-50 px-1.5 py-0.5 text-[9.5px] text-amber-900 ring-1 ring-amber-200">${r.useOriginal?`DB: <strong>${esc(r.matchedMaster.spesifikasi)}</strong>`:`Asli: <span class="line-through">${esc(r.originalKet||'(kosong)')}</span>`}</div>`:''}</td>
+                    <td class="p-1.5 text-right font-mono font-bold">${formatQty(r.qty)}</td>
+                    <td class="p-1.5 text-center">${esc(r.satuan)}</td>
+                    <td class="p-1.5 font-mono">${esc(r.nosp)}</td>
+                    <td class="p-1.5 font-mono">${esc(r.no)}</td>
+                    <td class="p-1.5">${esc(r.stasiun)}</td>
+                    <td class="p-1.5">${esc(r.tggJawab)}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>` : ''}
+      `;
+    }
+    function applyPasteDb(r) {
+      if (!r.matchedMaster) return;
+      r.useOriginal = false;
+      if (r.hasDbMismatch) r.mismatchChoice = 'apply_db';
+      r.kodeBarang = r.matchedMaster.kodeBarang.trim();
+      r.namaBarang = r.matchedMaster.namaBarang.trim() || r.originalNama;
+      r.keterangan = r.matchedMaster.spesifikasi.trim() || r.originalKet;
+      r.satuan = r.matchedMaster.satuan.trim() || r.originalSat;
+    }
+    function keepPasteOrig(r) {
+      r.useOriginal = true;
+      if (r.hasDbMismatch) r.mismatchChoice = 'keep_original';
+      r.kodeBarang = r.originalKode;
+      r.namaBarang = r.originalNama;
+      r.keterangan = r.originalKet;
+      r.satuan = r.originalSat;
+    }
+    function setPasteRowChoice(id, choice) {
+      const r = UI.pasteRows.find(x => x.rowId === id); if (!r) return;
+      if (choice === 'apply_db') applyPasteDb(r); else keepPasteOrig(r);
+      renderAll();
+    }
+    function applyAllPasteMismatches(choice) {
+      UI.pasteRows.forEach(r => { if (r.hasDbMismatch) { if (choice === 'apply_db') applyPasteDb(r); else keepPasteOrig(r); } });
+      showToast(choice === 'apply_db' ? 'Perbaikan DB diterapkan ke semua baris berbeda.' : 'Teks asli Excel dipertahankan.', 'info');
+      renderAll();
+    }
+    function onPasteInput(v) { UI.pasteRaw = v; UI.pasteRows = v.trim() ? parseAndMatch(v) : []; renderAll(); const ta = document.getElementById('pasteArea'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+    function reparse() { UI.pasteRows = UI.pasteRaw.trim() ? parseAndMatch(UI.pasteRaw) : []; renderAll(); }
+    function togglePasteInclude(id, ch) { const r = UI.pasteRows.find(x => x.rowId === id); if (r) r.include = ch; renderAll(); }
+    function toggleUseOrig(id) {
+      const r = UI.pasteRows.find(x => x.rowId === id); if (!r) return;
+      if (r.useOriginal) applyPasteDb(r); else keepPasteOrig(r);
+      renderAll();
+    }
+    function savePastedRows() {
+      const toSave = UI.pasteRows.filter(r => r.include);
+      if (toSave.length === 0) return;
+      const pending = toSave.filter(r => r.hasDbMismatch && r.mismatchChoice === 'pending');
+      if (pending.length > 0) {
+        const fix = confirm(`PERINGATAN: Ada ${pending.length} baris dengan Nama Barang / Spesifikasi berbeda dari Database.\n\n• Klik OK untuk MENERAPKAN perbaikan DB.\n• Klik Cancel untuk MEMPERTAHANKAN teks asli Excel.`);
+        pending.forEach(r => { if (fix) applyPasteDb(r); else keepPasteOrig(r); });
+      }
+      const isUrg = toSave.every(r => r.isUrgent);
+      const summary = `Copy-paste ${toSave.length} baris${isUrg?' [URGENT]':''}`;
+      toSave.forEach(r => STATE.items.push(Object.assign({}, r, { id: uid('itm'), bons:[], createdAt:Date.now(), updatedAt:Date.now() })));
+      UI.pasteRaw = ''; UI.pasteRows = [];
+      callServer('saveIncomingBatch', [toSave, summary, isUrg], `Menyimpan ${toSave.length} baris...`, () => {
+        showToast(`${toSave.length} baris tersimpan!`);
+        setTab(isUrg ? 'urgent' : 'table');
+      });
+    }
+
+    // =========================================================================
+    // VIEW: INPUT MANUAL (MASUK & BON)
+    // =========================================================================
+    function renderManualView() {
+      const mkD = f => `<datalist id="mdl_${f}">${(STATE.history[f]||[]).slice(0,30).map(e=>`<option value="${esc(e.value)}">`).join('')}</datalist>`;
+      const dbList = `<datalist id="mdl_kode">${STATE.masterDb.slice(0,250).map(m=>`<option value="${esc(m.kodeBarang)}">${esc(m.namaBarang)}</option>`).join('')}</datalist>`;
+      return `
+        <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          <button onclick="UI.manualMode='masuk';renderAll()" class="rounded-lg px-4 py-2 text-xs font-bold ${UI.manualMode==='masuk'?'bg-emerald-700 text-white':'text-slate-600'}">Input Barang Masuk (Manual)</button>
+          <button onclick="UI.manualMode='bon';renderAll()" class="rounded-lg px-4 py-2 text-xs font-bold ${UI.manualMode==='bon'?'bg-orange-600 text-white':'text-slate-600'}">Input Pengambilan / Bon (Manual)</button>
+        </div>
+        ${UI.manualMode === 'masuk' ? `
+          <form onsubmit="submitManualMasuk(event)" class="max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div class="border-b border-emerald-200 bg-[#d8e6c1] px-5 py-3 text-sm font-bold text-[#1f3314]">Form Input Barang Masuk (Auto-isi Nama, Spesifikasi &amp; Satuan dari DB)</div>
+            <div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
+              <div><label class="mb-1 block text-xs font-semibold">TGL *</label><input id="mm_tgl" type="date" required value="${getTodayISO()}" class="w-full rounded-lg border px-3 py-2 text-sm" /></div>
+              <div class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold">SUPPLIER</label><input id="mm_sup" list="mdl_supplier" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('supplier')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">KODE BARANG</label><input id="mm_kode" list="mdl_kode" oninput="onManualKodeInput(this.value)" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 font-mono text-sm font-bold" />${dbList}</div>
+              <div class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold">NAMA BARANG *</label><input id="mm_nama" required list="mdl_namaBarang" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-medium" />${mkD('namaBarang')}</div>
+              <div class="sm:col-span-3"><label class="mb-1 block text-xs font-semibold">KETERANGAN / SPESIFIKASI</label><input id="mm_ket" list="mdl_keterangan" class="w-full rounded-lg border px-3 py-2 text-sm" />${mkD('keterangan')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">QTY *</label><input id="mm_qty" type="number" step="any" min="0.001" required class="w-full rounded-lg border px-3 py-2 font-mono text-sm font-bold" /></div>
+              <div><label class="mb-1 block text-xs font-semibold">SATUAN</label><input id="mm_sat" list="mdl_satuan" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm" />${mkD('satuan')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">NOSP</label><input id="mm_nosp" list="mdl_nosp" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('nosp')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">NO (PO)</label><input id="mm_no" list="mdl_no" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('no')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">STASIUN</label><input id="mm_st" list="mdl_stasiun" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('stasiun')}</div>
+              <div><label class="mb-1 block text-xs font-semibold">TGG JAWAB</label><input id="mm_tgg" list="mdl_tggJawab" value="${esc(STATE.settings.defaultTggJawab||'')}" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('tggJawab')}</div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-5 py-3">
+              <div class="flex items-center gap-3 text-xs">
+                <select id="mm_scope" class="rounded-lg border px-2.5 py-1.5 font-bold ${UI.inputScope==='urgent'?'border-rose-400 bg-rose-50 text-rose-800':'border-slate-300 bg-white'}">
+                  <option value="regular" ${UI.inputScope==='regular'?'selected':''}>Simpan ke: Reguler</option>
+                  <option value="urgent" ${UI.inputScope==='urgent'?'selected':''}>Simpan ke: Barang Urgent</option>
+                </select>
+                <label><input id="mm_savedb" type="checkbox" /> Simpan kode baru ke DB</label>
+              </div>
+              <button type="submit" class="rounded-lg bg-emerald-700 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-800">+ Simpan Barang Masuk</button>
+            </div>
+          </form>` : `
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h3 class="mb-2 text-sm font-bold">Pilih Barang Masuk untuk Diambil / Bon</h3>
+            <input id="bonSearchInput" type="text" value="${esc(UI.bonSearch)}" oninput="onBonSearchInput(this.value)" placeholder="Cari kode, nama barang, supplier..." class="mb-3 w-full max-w-sm rounded-lg border px-3 py-1.5 text-xs focus:border-orange-500 focus:outline-none" />
+            <div id="bonCandidateList" class="max-h-96 divide-y overflow-y-auto rounded-xl border">${buildBonCandidateHtml()}</div>
+          </div>`}
+      `;
+    }
+    function buildBonCandidateHtml() {
+      const q = UI.bonSearch.trim().toLowerCase();
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const rows = STATE.items.filter(i => {
+        if (getSisa(i) <= 0) return false;
+        if (tokens.length === 0) return true;
+        const hay = `${i.kodeBarang} ${i.namaBarang} ${i.supplier} ${i.keterangan}`.toLowerCase();
+        return tokens.every(tk => hay.includes(tk));
+      });
+      if (rows.length === 0) return '<div class="p-6 text-center text-xs text-slate-400">Tidak ada barang tersisa.</div>';
+      return rows.map(i => `
+        <div class="flex items-center justify-between gap-2 px-4 py-2 text-xs hover:bg-orange-50">
+          <div><span class="font-mono font-bold text-blue-800">${esc(i.kodeBarang||'-')}</span> • <strong>${esc(i.namaBarang)}</strong> <span class="text-slate-400">(${formatTglMasuk(i.tgl)})</span></div>
+          <div class="flex items-center gap-2">
+            <span class="font-mono font-bold text-emerald-700">Sisa ${formatQty(getSisa(i))} ${esc(i.satuan)}</span>
+            <button onclick="openBonModal('${i.id}')" class="rounded-lg bg-orange-600 px-2.5 py-1 text-[11px] font-bold text-white">+ Isi</button>
+          </div>
+        </div>`).join('');
+    }
+    function onBonSearchInput(val) {
+      UI.bonSearch = val;
+      const el = document.getElementById('bonCandidateList');
+      if (el) el.innerHTML = buildBonCandidateHtml();
+    }
+    function onManualKodeInput(val) {
+      if (isNonCode(val)) return;
+      const found = buildMasterIndex().get(normCode(val));
+      if (found) {
+        document.getElementById('mm_nama').value = found.namaBarang || '';
+        document.getElementById('mm_ket').value = found.spesifikasi || '';
+        document.getElementById('mm_sat').value = found.satuan || '';
+      }
+    }
+    function submitManualMasuk(e) {
+      e.preventDefault();
+      const tgl = document.getElementById('mm_tgl').value;
+      const kode = document.getElementById('mm_kode').value.trim();
+      const scope = document.getElementById('mm_scope').value;
+      const item = {
+        id: uid('itm'), monthKey: tgl.slice(0,7), tgl,
+        supplier: document.getElementById('mm_sup').value.trim().toUpperCase(),
+        kodeBarang: kode, namaBarang: document.getElementById('mm_nama').value.trim(),
+        keterangan: document.getElementById('mm_ket').value.trim(),
+        qty: parseNum(document.getElementById('mm_qty').value),
+        satuan: document.getElementById('mm_sat').value.trim(),
+        nosp: document.getElementById('mm_nosp').value.trim().toUpperCase(),
+        no: document.getElementById('mm_no').value.trim().toUpperCase(),
+        stasiun: document.getElementById('mm_st').value.trim().toUpperCase(),
+        tggJawab: document.getElementById('mm_tgg').value.trim().toUpperCase(),
+        isUrgent: scope === 'urgent',
+        matchStatus: isNonCode(kode) ? 'non_code' : (buildMasterIndex().has(normCode(kode)) ? 'exact' : 'unmatched'),
+        bons: [], createdAt: Date.now(), updatedAt: Date.now()
+      };
+      const saveDb = document.getElementById('mm_savedb').checked;
+      STATE.items.push(item);
+      callServer('addIncomingItem', [item, saveDb], 'Menyimpan barang masuk...', () => showToast(`Barang "${item.namaBarang}" tersimpan!`));
+    }
+
+    // =========================================================================
+    // VIEW: DATABASE BARANG
+    // =========================================================================
+    function buildDbRowsHtml() {
+      const q = UI.dbSearch.trim().toLowerCase();
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      const list = STATE.masterDb.filter(m => {
+        if (tokens.length === 0) return true;
+        const hay = `${m.kodeBarang} ${m.namaBarang} ${m.spesifikasi} ${m.satuan}`.toLowerCase();
+        return tokens.every(tk => hay.includes(tk));
+      });
+      if (list.length === 0) return '<tr><td colspan="5" class="p-8 text-center text-slate-400">Tidak ada data cocok.</td></tr>';
+      return list.slice(0,200).map(m => `<tr>
+        <td class="p-2 font-mono font-bold text-blue-900">${esc(m.kodeBarang)}</td>
+        <td class="p-2 font-medium">${esc(m.namaBarang)}</td>
+        <td class="p-2 text-slate-600">${esc(m.spesifikasi)}</td>
+        <td class="p-2 text-center">${esc(m.satuan)}</td>
+        <td class="p-2 text-center"><button onclick="deleteMaster('${m.id}')" class="text-xs text-red-600 hover:underline">Hapus</button></td>
+      </tr>`).join('');
+    }
+    function onDbSearchInput(val) {
+      UI.dbSearch = val;
+      const el = document.getElementById('dbTableBody');
+      if (el) el.innerHTML = buildDbRowsHtml();
+    }
+    function renderDatabaseView() {
+      return `
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold">Database Master Barang (${STATE.masterDb.length} item)</h2>
+              <p class="text-xs text-slate-500">Import file Excel (.xlsx/.xls/.csv) atau Copy-Paste langsung.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input id="dbFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleDbFile(event)" />
+              <button onclick="document.getElementById('dbFileInput').click()" class="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">Import Excel</button>
+              <button onclick="UI.dbImportMode=UI.dbImportMode==='paste'?'none':'paste';renderAll()" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800">Import Copy-Paste</button>
+              <button onclick="openResetDbConfirm()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">Reset Database Saja</button>
+            </div>
+          </div>
+          ${UI.dbImportMode === 'paste' ? `
+            <div class="rounded-xl border-2 border-blue-300 bg-blue-50/40 p-4 space-y-2">
+              <div class="text-xs font-bold text-blue-950">Paste DB: KODE BARANG [Tab] NAMA BARANG [Tab] SPESIFIKASI [Tab] SATUAN</div>
+              <textarea id="dbPasteTxt" rows="4" class="w-full rounded-lg border bg-white p-2 font-mono text-xs"></textarea>
+              <div class="flex justify-between">
+                <select id="dbPasteMode" class="rounded-lg border bg-white px-2 py-1 text-xs"><option value="merge">Gabung &amp; Update</option><option value="replace">Ganti Seluruh DB</option></select>
+                <button onclick="applyDbPaste()" class="rounded-lg bg-blue-700 px-4 py-1.5 text-xs font-bold text-white">Import Sekarang</button>
+              </div>
+            </div>` : ''}
+          <input id="dbSearchInput" type="text" value="${esc(UI.dbSearch)}" oninput="onDbSearchInput(this.value)" placeholder="Cari kode / nama / spesifikasi..." class="w-full max-w-sm rounded-lg border px-3 py-1.5 text-xs focus:border-blue-600 focus:outline-none" />
+          <div class="max-h-[55vh] overflow-auto rounded-xl border">
+            <table class="w-full text-left text-xs">
+              <thead class="sticky top-0 bg-slate-100 font-bold uppercase text-slate-600"><tr><th class="p-2.5">KODE</th><th class="p-2.5">NAMA BARANG</th><th class="p-2.5">SPESIFIKASI</th><th class="p-2.5 text-center">SATUAN</th><th class="p-2.5 text-center">Aksi</th></tr></thead>
+              <tbody id="dbTableBody" class="divide-y">${buildDbRowsHtml()}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    async function handleDbFile(e) {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        const wb = XLSX.read(buf, { type:'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' }).filter(r => r.some(c => String(c).trim() !== ''));
+        if (rows.length < 2) { showToast('File Excel kosong.','error'); return; }
+        const h = rows[0].map(x => String(x).toUpperCase());
+        const find = keys => h.findIndex(c => keys.some(k => c.includes(k)));
+        const kI = Math.max(0, find(['KODE','CODE']));
+        const nI = Math.max(1, find(['NAMA','URAIAN','DESKRIPSI']));
+        const sI = find(['SPES','SPEC','KET']);
+        const uI = find(['SAT','UNIT','UOM']);
+        const imported = rows.slice(1).map(r => ({
+          id: uid('mdb'),
+          kodeBarang: String(r[kI]||'').trim(),
+          namaBarang: String(r[nI]||'').trim(),
+          spesifikasi: sI>=0 ? String(r[sI]||'').trim() : '',
+          satuan: uI>=0 ? String(r[uI]||'').trim() : ''
+        })).filter(x => x.kodeBarang);
+        if (!confirm(`Import ${imported.length} barang dari "${f.name}" (mode Gabung & Update)?`)) return;
+        callServer('importMasterBatch', [imported, 'merge', `Import ${f.name} (${imported.length})`], `Mengimport ${imported.length} barang...`, () => showToast(`${imported.length} barang berhasil di-import!`));
+      } catch(err) { showToast('Gagal membaca file: ' + err.message, 'error'); }
+      e.target.value = '';
+    }
+    function applyDbPaste() {
+      const txt = document.getElementById('dbPasteTxt').value;
+      const mode = document.getElementById('dbPasteMode').value;
+      const rows = parseTSV(txt);
+      const imported = rows.map(r => ({ id:uid('mdb'), kodeBarang:(r[0]||'').trim(), namaBarang:(r[1]||'').trim(), spesifikasi:(r[2]||'').trim(), satuan:(r[3]||'').trim() })).filter(x => x.kodeBarang);
+      if (imported.length === 0) return;
+      UI.dbImportMode = 'none';
+      callServer('importMasterBatch', [imported, mode, `Paste DB (${imported.length})`], `Mengimport ${imported.length} barang...`, () => showToast(`${imported.length} barang tersimpan ke DB!`));
+    }
+    function deleteMaster(id) {
+      if (!confirm('Hapus barang ini dari Database?')) return;
+      STATE.masterDb = STATE.masterDb.filter(m => m.id !== id);
+      callServer('deleteMasterItem', [id], 'Menghapus...');
+    }
+    function openResetDbConfirm() {
+      if (!confirm(`Hapus SEMUA Database Kode Barang (${STATE.masterDb.length} item)? Data input & bon TETAP AMAN.`)) return;
+      STATE.masterDb = [];
+      callServer('clearMasterDb', [], 'Mengosongkan database...', () => showToast('Database Kode Barang dikosongkan.','info'));
+    }
+
+    // =========================================================================
+    // VIEW: RIWAYAT & RESET (WITH DATE FILTER: HARI INI / RANGE / BULAN)
+    // =========================================================================
+    function renderHistoryView() {
+      const today = getTodayISO();
+      const matchCnt = STATE.items.filter(it => {
+        if (UI.delScope === 'regular' && it.isUrgent) return false;
+        if (UI.delScope === 'urgent' && !it.isUrgent) return false;
+        if (UI.delDateMode === 'today') return it.tgl === today;
+        if (UI.delDateMode === 'month') return it.monthKey === UI.delMonth;
+        if (UI.delDateMode === 'range') {
+          if (UI.delStart && it.tgl < UI.delStart) return false;
+          if (UI.delEnd && it.tgl > UI.delEnd) return false;
+          return true;
+        }
+        return true;
+      }).length;
+
+      return `
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3 lg:col-span-7">
+            <h2 class="text-base font-bold text-slate-900">Hapus Data Input Berdasarkan Tanggal (Database Tetap Aman)</h2>
+            <div class="rounded-xl border border-red-200 bg-red-50/50 p-4 space-y-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div class="mb-1 text-[10px] font-bold uppercase text-slate-600">Pilih Periode</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    ${[['today','Hari Ini'],['range','Range Tgl'],['month','Bulan Ini / Pilih'],['all','Semua Tanggal']].map(([id,lbl])=>`
+                      <button onclick="UI.delDateMode='${id}';renderAll()" class="rounded-lg border px-2 py-1.5 text-[11px] font-semibold ${UI.delDateMode===id?'border-red-600 bg-red-600 text-white':'border-slate-300 bg-white text-slate-700'}">${lbl}</button>
+                    `).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div class="mb-1 text-[10px] font-bold uppercase text-slate-600">Jenis Data</div>
+                  <select onchange="UI.delScope=this.value;renderAll()" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                    <option value="all" ${UI.delScope==='all'?'selected':''}>Semua (Reguler + Urgent)</option>
+                    <option value="regular" ${UI.delScope==='regular'?'selected':''}>Reguler Saja</option>
+                    <option value="urgent" ${UI.delScope==='urgent'?'selected':''}>Barang Urgent Saja</option>
+                  </select>
+                  ${UI.delDateMode==='today'?`<div class="mt-1.5 text-[11px] text-slate-600">Hari ini: <strong class="font-mono">${today}</strong></div>`:''}
+                  ${UI.delDateMode==='month'?`<input type="month" value="${UI.delMonth}" onchange="UI.delMonth=this.value;renderAll()" class="mt-1.5 w-full rounded-lg border bg-white px-2 py-1 text-xs" />`:''}
+                  ${UI.delDateMode==='range'?`<div class="mt-1.5 flex items-center gap-1.5"><input type="date" value="${UI.delStart}" onchange="UI.delStart=this.value;renderAll()" class="flex-1 rounded border bg-white px-1.5 py-1 text-[11px]" /><span class="text-[10px]">s/d</span><input type="date" value="${UI.delEnd}" onchange="UI.delEnd=this.value;renderAll()" class="flex-1 rounded border bg-white px-1.5 py-1 text-[11px]" /></div>`:''}
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-red-200 pt-3">
+                <button ${matchCnt===0?'disabled':''} onclick="runDeleteByFilter(${matchCnt})" class="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40">Hapus ${matchCnt} Data Input Terpilih</button>
+                <button onclick="openResetDbConfirm()" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Hapus Database Kode Barang Saja (${STATE.masterDb.length})</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-5">
+            <h3 class="text-sm font-bold">Format Tanggal Bon (Kolom L)</h3>
+            <div class="mt-3 flex gap-2">
+              <button onclick="setBonDateFmt('space')" class="flex-1 rounded-xl border p-3 text-center ${STATE.settings.bonDateFormat==='space'?'border-orange-400 bg-orange-50':'bg-white'}"><div class="font-mono font-bold text-red-600">02 12 26</div><div class="text-[10px]">Format Gambar 3</div></button>
+              <button onclick="setBonDateFmt('dash')" class="flex-1 rounded-xl border p-3 text-center ${STATE.settings.bonDateFormat==='dash'?'border-orange-400 bg-orange-50':'bg-white'}"><div class="font-mono font-bold text-red-600">2-Dec-2026</div><div class="text-[10px]">Format Lengkap</div></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div class="border-b px-5 py-3 text-sm font-bold">Log Riwayat Penginputan (${STATE.logs.length})</div>
+          <div class="max-h-72 divide-y overflow-y-auto">
+            ${STATE.logs.map(l => `<div class="flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-xs ${l.undone?'text-slate-400 line-through':''}">
+              <div><span class="mr-2 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase">${esc(l.type)}</span>${esc(l.summary)}</div>
+              <div class="flex items-center gap-2"><span class="font-mono text-[11px] text-slate-400">${formatTs(l.createdAt)}</span>${!l.undone && l.type==='paste_masuk'?`<button onclick="undoLog('${l.id}')" class="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">Undo</button>`:''}</div>
+            </div>`).join('') || '<div class="p-8 text-center text-xs text-slate-400">Belum ada log.</div>'}
+          </div>
+        </div>
+      `;
+    }
+    function runDeleteByFilter(cnt) {
+      if (!confirm(`Hapus ${cnt} baris data input terpilih? Database Kode Barang (${STATE.masterDb.length} item) TETAP AMAN.`)) return;
+      const filter = { scope:UI.delScope, dateMode:UI.delDateMode, startDate:UI.delStart, endDate:UI.delEnd, monthKey:UI.delMonth };
+      const today = getTodayISO();
+      STATE.items = STATE.items.filter(it => {
+        if (filter.scope === 'regular' && it.isUrgent) return true;
+        if (filter.scope === 'urgent' && !it.isUrgent) return true;
+        if (filter.dateMode === 'today') return it.tgl !== today;
+        if (filter.dateMode === 'month') return it.monthKey !== filter.monthKey;
+        if (filter.dateMode === 'range') {
+          const inS = !filter.startDate || it.tgl >= filter.startDate;
+          const inE = !filter.endDate || it.tgl <= filter.endDate;
+          return !(inS && inE);
+        }
+        return false;
+      });
+      callServer('deleteIncomingByFilter', [filter], 'Menghapus data terpilih...', () => showToast(`${cnt} baris data input dihapus.`,'info'));
+    }
+    function setBonDateFmt(fmt) { STATE.settings.bonDateFormat = fmt; callServer('updateSettings', [{ bonDateFormat: fmt }]); }
+    function undoLog(id) {
+      if (!confirm('Batalkan batch paste ini?')) return;
+      callServer('undoBatch', [id], 'Membatalkan batch...', () => showToast('Batch dibatalkan.','info'));
+    }
+
+    boot();
+  </script>
+</body>
+</html>
