@@ -1609,7 +1609,7 @@
       if(count) count.textContent=rows.length+' dari '+(UI.managedUsers||[]).length+' akun';
       if(!body)return;
       body.innerHTML=rows.map(u=>{
-        const self=SESSION&&u.id===SESSION.id, active=!u.banned_until||u.banned_until==='none'||Date.parse(u.banned_until)<=Date.now();
+        const self=SESSION&&u.id===SESSION.id, active=u.active!==false;
         let actions='Akun Anda';
         if(!self) actions='<button onclick="editManagedUser(\''+u.id+'\')">Edit</button> <button onclick="toggleManagedUser(\''+u.id+'\','+(!active)+')">'+(active?'Nonaktifkan':'Aktifkan')+'</button> <button onclick="deleteManagedUser(\''+u.id+'\')">Hapus</button>';
         return '<tr class="border-t"><td class="p-2">'+esc(u.display_name||u.username||'Tanpa nama')+'<div class="text-[10px]">'+esc(u.username||'')+'</div></td><td class="p-2 text-xs">'+esc(u.email||'Visitor anonim')+'</td><td class="p-2 text-xs">'+esc(u.role)+'</td><td class="p-2 text-xs">'+(active?'Aktif':'Nonaktif')+'</td><td class="p-2 text-xs">'+actions+'</td></tr>';
