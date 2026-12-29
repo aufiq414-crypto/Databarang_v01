@@ -72,6 +72,11 @@ module.exports = async function handler(req, res) {
     if (!session) {
       return store.send(res, 401, { ok: false, error: 'Sesi berakhir. Silakan login kembali.' });
     }
+    if (action === 'manageUsers') {
+      const data = await store.manageUsers(String(args[0] || ''), args[1] || {}, session);
+      return store.send(res, 200, { ok: true, data: data });
+    }
+
     const data = await store.doAction(action, args, session);
     return store.send(res, 200, { ok: true, data: data });
   } catch (error) {
