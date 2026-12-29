@@ -115,8 +115,8 @@ module.exports = async function handler(req, res) {
   try {
     const upstream = await fetch(gasUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CTGD-Bridge-Key': sharedSecret },
-      body: JSON.stringify({ action, args }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, args, bridgeKey: sharedSecret }),
       redirect: 'follow'
     });
     const text = await upstream.text();
