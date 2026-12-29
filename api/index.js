@@ -72,11 +72,14 @@ module.exports = async function handler(req, res) {
     if (!session) {
       return store.send(res, 401, { ok: false, error: 'Sesi berakhir. Silakan login kembali.' });
     }
-    const data = await store.doAction(action, args, session);
+    const userActions = ['listUsers','createUser','updateUser','deleteUser'];
+    const data = userActions.includes(action)
+      ? await store.manageUsers(action, args, session)
+      : await store.doAction(action, args, session);
     return store.send(res, 200, { ok: true, data: data });
   } catch (error) {
     const status = Number(error && error.status) || 500;
-    const message = status >= 500 ? 'Server gagal memproses permintaan. Periksa konfigurasi Supabase.' : (error.message || 'Permintaan gagal.');
+    const message = status >= 500 && status !== 503 ? 'Server gagal memproses permintaan. Periksa konfigurasi Supabase.' : (error.message || 'Permintaan gagal.');
     return store.send(res, status, { ok: false, error: message });
   }
 };
