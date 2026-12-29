@@ -374,9 +374,36 @@
     function applyAuthUI() {
       const scr = document.getElementById('loginScreen');
       const badge = document.getElementById('userBadge');
-      document.body.classList.toggle('logged-out', !SESSION);
+      const loggedOut = !SESSION;
+      document.body.classList.toggle('logged-out', loggedOut);
+
+      // Explicitly lock/unlock every top-level application layer. This is
+      // independent of CSS and prevents late async renders from showing the app.
+      Array.from(document.body.children).forEach(el => {
+        if (el === scr || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
+        el.hidden = loggedOut;
+        if (loggedOut) {
+          el.setAttribute('aria-hidden', 'true');
+          el.style.setProperty('display', 'none', 'important');
+        } else {
+          el.removeAttribute('aria-hidden');
+          el.style.removeProperty('display');
+        }
+      });
+
       if (!SESSION) {
+        scr.hidden = false;
         scr.classList.remove('hidden');
+        scr.style.setProperty('display', 'flex', 'important');
+        scr.style.setProperty('position', 'fixed', 'important');
+        scr.style.setProperty('inset', '0', 'important');
+        scr.style.setProperty('z-index', '99999', 'important');
+        const loading = document.getElementById('loadingOverlay');
+        if (loading) loading.classList.add('hidden');
+        const modal = document.getElementById('modalRoot');
+        const toast = document.getElementById('toastRoot');
+        if (modal) modal.replaceChildren();
+        if (toast) toast.replaceChildren();
         try {
           const savedId = localStorage.getItem(REMEMBER_ID_KEY) || '';
           const u = document.getElementById('loginUser');
@@ -385,7 +412,12 @@
         } catch(e) {}
         return false;
       }
+      scr.hidden = true;
       scr.classList.add('hidden');
+      scr.style.removeProperty('display');
+      scr.style.removeProperty('position');
+      scr.style.removeProperty('inset');
+      scr.style.removeProperty('z-index');
       if (badge) {
         const roleLabels = { superadmin:'Superadmin', admin:'Admin', user:'User', visitor:'Visitor (Lihat)' };
         if (SESSION.role === 'visitor') badge.className = 'rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-blue-200';
@@ -440,11 +472,16 @@
     }
 
     async function logoutSession() {
-      // Hide all application content immediately; revoke the server session in the background.
+      // Clear the client session and lock the UI synchronously before any network work.
       SESSION = null;
       const pass = document.getElementById('loginPass');
       if (pass) pass.value = '';
+      const loginError = document.getElementById('loginError');
+      if (loginError) { loginError.textContent = ''; loginError.classList.add('hidden'); }
       applyAuthUI();
+
+      // Revoke the server cookie in the background. Never let a late response
+      // restore authenticated UI after the user has explicitly logged out.
       try { await apiRequest('logout'); } catch (_) {}
     }
 
