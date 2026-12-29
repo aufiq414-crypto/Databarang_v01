@@ -37,10 +37,16 @@ function readSession(token, secret) {
   } catch (_) { return null; }
 }
 function parseCookies(header) {
-  return Object.fromEntries(String(header || '').split(';').map(v => {
+  const cookies = {};
+  String(header || '').split(';').forEach(v => {
     const i = v.indexOf('=');
-    return i < 0 ? [v.trim(), ''] : [v.slice(0, i).trim(), decodeURIComponent(v.slice(i + 1).trim())];
-  }));
+    if (i < 0) return;
+    const key = v.slice(0, i).trim();
+    const raw = v.slice(i + 1).trim();
+    try { cookies[key] = decodeURIComponent(raw); }
+    catch (_) { cookies[key] = ''; }
+  });
+  return cookies;
 }
 function send(res, status, data, cookie) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
