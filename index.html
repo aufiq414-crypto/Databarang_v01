@@ -148,8 +148,6 @@
       tggJawab:'Tgg Jawab', penerima:'Penerima Bon', diberikan:'Diberikan', proses:'Proses'
     };
 
-    const isGas = (typeof google !== 'undefined' && google.script && google.script.run);
-
     let STATE = {
       items: [],
       masterDb: [],
@@ -330,15 +328,25 @@
       UI.toastTimer = setTimeout(() => { root.innerHTML = ''; }, 3600);
     }
 
-    function saveLocalFallback() {
-      if (!isGas) {
-        try { localStorage.setItem('logmasuk_bon_gas_local', JSON.stringify(STATE)); } catch(e) {}
-      }
-    }
-
     const REMEMBER_ID_KEY = 'ctgd_remember_admin_id';
-    const SESSION_KEY = 'ctgd_active_session';
     let SESSION = null;
+
+    async function apiRequest(action, args = []) {
+      const response = await fetch('/api', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ action, args })
+      });
+      let payload;
+      try { payload = await response.json(); }
+      catch (_) { throw new Error('Respons server tidak valid.'); }
+      if (!response.ok || !payload || payload.ok !== true) {
+        throw new Error((payload && payload.error) || 'Permintaan ke server gagal.');
+      }
+      return payload;
+    }
     function isAdminUser() { return Boolean(SESSION && SESSION.role === 'admin'); }
 
     function setCloudSync(state, detail) {
@@ -386,130 +394,103 @@
 
     function finishLogin(sess, rememberId) {
       SESSION = sess;
-      try {
-        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-        if (sess.role === 'admin') {
+      if (sess.role === 'admin') {
+        try {
           if (rememberId) localStorage.setItem(REMEMBER_ID_KEY, sess.username);
           else localStorage.removeItem(REMEMBER_ID_KEY);
-        }
-      } catch(e) {}
+        } catch (_) {}
+      }
       if (!isAdminUser() && UI.tab !== 'table' && UI.tab !== 'urgent') UI.tab = 'table';
       applyAuthUI();
       bootData();
     }
 
-    function handleAdminLogin(e) {
+    async function handleAdminLogin(e) {
       e.preventDefault();
       const user = document.getElementById('loginUser').value.trim().toLowerCase();
       const pass = document.getElementById('loginPass').value;
       const remember = document.getElementById('loginRemember').checked;
       const errBox = document.getElementById('loginError');
+      const btn = document.getElementById('btnLoginAdmin');
       errBox.classList.add('hidden');
-
-      if (isGas) {
-        const btn = document.getElementById('btnLoginAdmin');
-        btn.disabled = true; btn.textContent = 'Memeriksa...';
-        google.script.run
-          .withSuccessHandler(res => {
-            btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
-            if (res && res.ok) {
-              finishLogin({ role:'admin', username: res.username, label: res.label }, remember);
-            } else {
-              errBox.textContent = (res && res.message) || 'Username atau password salah.';
-              errBox.classList.remove('hidden');
-            }
-          })
-          .withFailureHandler(() => {
-            btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
-            errBox.textContent = 'Gagal terhubung ke server.';
-            errBox.classList.remove('hidden');
-          })
-          .verifyLogin(user, pass);
-      } else {
-        const localAdmins = { adminct:'123321', adminryan:'123123' };
-        if (localAdmins[user] && localAdmins[user] === pass) {
-          finishLogin({ role:'admin', username: user, label: user }, remember);
-        } else {
-          errBox.textContent = 'Username atau password admin salah.';
-          errBox.classList.remove('hidden');
-        }
+      btn.disabled = true; btn.textContent = 'Memeriksa...';
+      try {
+        const result = await apiRequest('login', [user, pass]);
+        document.getElementById('loginPass').value = '';
+        finishLogin(result.session, remember);
+      } catch (err) {
+        errBox.textContent = err.message || 'Username atau password salah.';
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
       }
     }
 
-    function loginAsVisitor() {
-      finishLogin({ role:'visitor', username:'visitor', label:'Visitor' }, false);
+    async function loginAsVisitor() {
+      try {
+        const result = await apiRequest('visitor');
+        finishLogin(result.session, false);
+      } catch (err) {
+        showToast('Gagal masuk sebagai visitor: ' + err.message, 'error');
+      }
     }
 
-    function logoutSession() {
+    async function logoutSession() {
+      try { await apiRequest('logout'); } catch (_) {}
       SESSION = null;
-      try { sessionStorage.removeItem(SESSION_KEY); } catch(e) {}
       document.getElementById('loginPass').value = '';
       applyAuthUI();
     }
 
-    function callServer(fnName, args, loadingMsg, onSuccess) {
+    async function callServer(fnName, args, loadingMsg, onSuccess) {
       setCloudSync('syncing');
-      if (!isGas) {
-        saveLocalFallback();
-        setCloudSync('synced');
-        if (typeof onSuccess === 'function') onSuccess(STATE);
-        renderAll();
-        return;
-      }
       showLoading(true, loadingMsg || 'Menyimpan ke Google Sheets...');
-      const runner = google.script.run
-        .withSuccessHandler(res => {
-          if (res && res.items) STATE = res;
-          showLoading(false);
-          setCloudSync('synced');
-          if (typeof onSuccess === 'function') onSuccess(res);
-          renderAll();
-        })
-        .withFailureHandler(err => {
-          showLoading(false);
-          setCloudSync('error');
-          showToast('Error server: ' + (err.message || err), 'error');
-        });
-      runner[fnName].apply(runner, args || []);
+      try {
+        const result = await apiRequest(fnName, args || []);
+        if (result.data && result.data.items) STATE = result.data;
+        showLoading(false);
+        setCloudSync('synced');
+        if (typeof onSuccess === 'function') onSuccess(result.data);
+        renderAll();
+      } catch (err) {
+        showLoading(false);
+        setCloudSync('error');
+        if (/sesi|login|unauthorized|401/i.test(err.message || '')) {
+          SESSION = null;
+          applyAuthUI();
+        }
+        showToast('Gagal memproses: ' + (err.message || err), 'error');
+      }
     }
 
-    function bootData() {
-      if (isGas) {
-        showLoading(true, 'Memuat data dari Google Sheets...');
-        setCloudSync('syncing');
-        google.script.run
-          .withSuccessHandler(res => {
-            if (res && res.items) STATE = res;
-            UI.delMonth = STATE.settings.activeMonth;
-            UI.pasteOpts.defaultTggJawab = STATE.settings.defaultTggJawab || '';
-            showLoading(false);
-            setCloudSync('synced');
-            renderAll();
-          })
-          .withFailureHandler(err => {
-            showLoading(false);
-            setCloudSync('error');
-            showToast('Gagal memuat: ' + (err.message || err), 'error');
-            renderAll();
-          })
-          .getInitialData();
-      } else {
-        try {
-          const saved = localStorage.getItem('logmasuk_bon_gas_local');
-          if (saved) STATE = JSON.parse(saved);
-        } catch(e) {}
+    async function bootData() {
+      showLoading(true, 'Memuat data dari Google Sheets...');
+      setCloudSync('syncing');
+      try {
+        const result = await apiRequest('getInitialData');
+        if (result.data && result.data.items) STATE = result.data;
         UI.delMonth = STATE.settings.activeMonth;
+        UI.pasteOpts.defaultTggJawab = STATE.settings.defaultTggJawab || '';
         showLoading(false);
         setCloudSync('synced');
         renderAll();
+      } catch (err) {
+        showLoading(false);
+        setCloudSync('error');
+        if (/sesi|login|unauthorized|401/i.test(err.message || '')) {
+          SESSION = null;
+          applyAuthUI();
+        }
+        showToast('Gagal memuat data: ' + (err.message || err), 'error');
+        renderAll();
       }
     }
 
-    function boot() {
+    async function boot() {
       try {
-        const s = sessionStorage.getItem(SESSION_KEY);
-        if (s) SESSION = JSON.parse(s);
-      } catch(e) {}
+        const result = await apiRequest('session');
+        SESSION = result.session || null;
+      } catch (_) { SESSION = null; }
       if (applyAuthUI()) bootData();
     }
 
