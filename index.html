@@ -401,6 +401,8 @@
           else localStorage.removeItem(REMEMBER_ID_KEY);
         } catch (_) {}
       }
+      if (sess.role !== 'superadmin' && UI.tab === 'users') UI.tab = 'table';
+      if (sess.role !== 'superadmin') MANAGED_USERS = [];
       if (!isAdminUser() && UI.tab !== 'table' && UI.tab !== 'urgent') UI.tab = 'table';
       applyAuthUI();
       bootData();
@@ -439,6 +441,7 @@
     async function logoutSession() {
       try { await apiRequest('logout'); } catch (_) {}
       SESSION = null;
+      MANAGED_USERS = []; UI.usersSearch = ''; UI.tab = 'table';
       document.getElementById('loginPass').value = '';
       applyAuthUI();
     }
