@@ -209,8 +209,10 @@
       bonSelectedItemId: '',
       keepHeader: true,
       editingCell: null, // { kind:'header'|'item'|'bon', ... }
-      toastTimer: null
+      toastTimer: null,
+      usersSearch: ''
     };
+    let MANAGED_USERS = [];
 
     // =========================================================================
     // HELPERS
@@ -421,7 +423,7 @@
         errBox.textContent = err.message || 'Email atau password salah.';
         errBox.classList.remove('hidden');
       } finally {
-        btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
+        btn.disabled = false; btn.textContent = 'Masuk';
       }
     }
 
@@ -463,7 +465,7 @@
     }
 
     async function bootData() {
-      showLoading(true, 'Memuat data dari Google Sheets...');
+      showLoading(true, 'Memuat data dari Supabase...');
       setCloudSync('syncing');
       try {
         const result = await apiRequest('getInitialData');
@@ -626,7 +628,7 @@
       if (!canManageSettings()) { UI.delMonth = mk; renderAll(); return; }
       callServer('updateSettings', [{ activeMonth: mk }], 'Mengubah bulan aktif...');
     }
-    function setTab(t) { UI.tab = t; UI.editingCell = null; renderAll(); }
+    function setTab(t) { UI.tab = t; UI.editingCell = null; renderAll(); if (t === 'users') loadManagedUsers(); }
 
     // =========================================================================
     // RENDER ROOT
@@ -646,8 +648,9 @@
         { id:'manual', label:'Input Manual', writeOnly:true },
         { id:'database', label:'Database Barang', badge: STATE.masterDb.length, writeOnly:true },
         { id:'history', label:'Riwayat & Reset', adminOnly:true },
+        { id:'users', label:'Pengaturan User', superadminOnly:true },
       ];
-      const tabs = allTabs.filter(t => (!t.writeOnly || isAdminUser()) && (!t.adminOnly || canDeleteData()));
+      const tabs = allTabs.filter(t => (!t.writeOnly || isAdminUser()) && (!t.adminOnly || canDeleteData()) && (!t.superadminOnly || SESSION.role === 'superadmin'));
       document.getElementById('mainNav').innerHTML = tabs.map(t => {
         const active = UI.tab === t.id;
         const cls = active
@@ -668,6 +671,7 @@
       else if (UI.tab === 'manual') root.innerHTML = renderManualView();
       else if (UI.tab === 'database') root.innerHTML = renderDatabaseView();
       else if (UI.tab === 'history') root.innerHTML = renderHistoryView();
+      else if (UI.tab === 'users' && SESSION && SESSION.role === 'superadmin') root.innerHTML = renderUserSettings();
     }
 
     // =========================================================================
@@ -1686,6 +1690,73 @@
     function undoLog(id) {
       if (!confirm('Batalkan batch paste ini?')) return;
       callServer('undoBatch', [id], 'Membatalkan batch...', () => showToast('Batch dibatalkan.','info'));
+    }
+
+
+    // SUPERADMIN USER MANAGEMENT
+    function managedUserEnabled(user) {
+      return !user.bannedUntil || new Date(user.bannedUntil).getTime() <= Date.now();
+    }
+    function renderUserSettings() {
+      const q = String(UI.usersSearch || '').trim().toLowerCase();
+      const users = MANAGED_USERS.filter(function(u){return !q || [u.email,u.username,u.displayName,u.role].join(' ').toLowerCase().includes(q);});
+      const labels = {superadmin:'Superadmin',admin:'Admin',user:'User',visitor:'Visitor'};
+      const stats = ['superadmin','admin','user','visitor'].map(function(r){
+        return '<div class="rounded-xl border border-slate-200 bg-white p-3"><div class="text-[10px] font-bold uppercase text-slate-500">'+labels[r]+'</div><div class="mt-1 text-xl font-black tabular-nums">'+MANAGED_USERS.filter(function(u){return u.role===r;}).length+'</div></div>';
+      }).join('');
+      const rows = users.map(function(u){
+        const active = managedUserEnabled(u), self = SESSION && u.id === SESSION.userId;
+        return '<tr class="hover:bg-slate-50"><td class="px-3 py-3"><div class="font-semibold text-slate-800">'+esc(u.displayName||'—')+'</div><div class="mt-0.5 text-[11px] text-slate-500">'+esc(u.email||(u.isAnonymous?'Anonymous':'—'))+'</div></td>'+
+          '<td class="px-3 py-3">'+esc(u.username||'—')+'</td><td class="px-3 py-3"><span class="rounded-full bg-slate-100 px-2 py-1 font-bold">'+esc(labels[u.role]||u.role)+'</span></td>'+
+          '<td class="px-3 py-3"><span class="rounded-full px-2 py-1 font-bold '+(active?'bg-emerald-50 text-emerald-700':'bg-red-50 text-red-700')+'">'+(active?'Aktif':'Nonaktif')+'</span>'+(u.isAnonymous?'<div class="mt-1 text-[10px] text-slate-400">Akun anonim</div>':'')+'</td>'+
+          '<td class="px-3 py-3 text-slate-500">'+(u.lastSignInAt?esc(new Date(u.lastSignInAt).toLocaleString('id-ID')):'Belum pernah')+'</td>'+
+          '<td class="px-3 py-3"><div class="flex justify-end gap-1.5"><button onclick="openManagedUserEditor(\\''+u.id+'\\')" class="rounded-md border border-slate-300 px-2 py-1.5 font-semibold">Edit</button>'+
+          '<button onclick="toggleManagedUser(\\''+u.id+'\\','+(!active)+')" class="rounded-md border px-2 py-1.5 font-semibold '+(active?'border-amber-300 text-amber-700':'border-emerald-300 text-emerald-700')+'">'+(active?'Nonaktifkan':'Aktifkan')+'</button>'+
+          (self?'':'<button onclick="deleteManagedUser(\\''+u.id+'\\')" class="rounded-md border border-red-200 px-2 py-1.5 font-semibold text-red-600">Hapus</button>')+'</div></td></tr>';
+      }).join('');
+      return '<section class="space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-bold text-slate-900">Pengaturan User</h2><p class="text-xs text-slate-500">Kelola akun, role, status akses, dan password pengguna.</p></div>'+
+        '<div class="flex gap-2"><button onclick="loadManagedUsers()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold">↻ Sinkronkan</button><button onclick="openManagedUserEditor(\\'\\')" class="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white">+ Add New User</button></div></div>'+
+        '<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">'+stats+'</div><div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">'+
+        '<input value="'+esc(UI.usersSearch)+'" oninput="UI.usersSearch=this.value;renderAll()" placeholder="Cari email, username, nama, atau role..." class="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs" /><span class="text-xs text-slate-500">'+users.length+' dari '+MANAGED_USERS.length+' akun</span></div>'+
+        '<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table class="min-w-[920px] w-full text-left text-xs"><thead class="bg-slate-50 text-[10px] uppercase text-slate-500"><tr><th class="px-3 py-3">Akun</th><th class="px-3 py-3">Username</th><th class="px-3 py-3">Role</th><th class="px-3 py-3">Status</th><th class="px-3 py-3">Login terakhir</th><th class="px-3 py-3 text-right">Aksi</th></tr></thead>'+
+        '<tbody class="divide-y divide-slate-100">'+(rows||'<tr><td colspan="6" class="px-4 py-12 text-center text-slate-400">'+(MANAGED_USERS.length?'Tidak ada akun yang cocok.':'Belum ada data akun. Tekan Sinkronkan untuk memuat.')+'</td></tr>')+'</tbody></table></div>'+
+        '<p class="text-[11px] text-slate-500">Perubahan akun tersimpan ke Supabase Auth dan tabel profiles. Visitor hanya memiliki akses baca dan ekspor. Penghapusan akun bersifat permanen.</p></section>';
+    }
+    async function loadManagedUsers() {
+      if (!SESSION || SESSION.role !== 'superadmin') return;
+      try { const result = await apiRequest('listUsers'); MANAGED_USERS = Array.isArray(result.data)?result.data:[]; if(UI.tab==='users')renderAll(); }
+      catch(err){showToast('Gagal memuat daftar user: '+err.message,'error');}
+    }
+    function openManagedUserEditor(id) {
+      const user = MANAGED_USERS.find(function(u){return u.id===id;}) || null, role = user?user.role:'user';
+      const roles = [['superadmin','Superadmin — semua akses & kelola user'],['admin','Admin — kelola data & pengaturan'],['user','User — tambah dan edit data'],['visitor','Visitor — lihat & download saja']];
+      document.getElementById('modalRoot').innerHTML =
+        '<div class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4" onclick="if(event.target===this)this.innerHTML=\\'\\'"><form onsubmit="saveManagedUser(event,\\''+(user?user.id:'')+'\\')" class="w-full max-w-lg space-y-3 rounded-2xl bg-white p-5 shadow-2xl">'+
+        '<div class="flex items-center justify-between"><h3 class="text-base font-bold">'+(user?'Edit Akun':'Tambah User Baru')+'</h3><button type="button" onclick="document.getElementById(\\'modalRoot\\').innerHTML=\\'\\'" class="text-xl text-slate-400">×</button></div>'+
+        '<div><label class="mb-1 block text-xs font-semibold">Email login</label><input id="managedEmail" type="email" required value="'+esc(user?user.email:'')+'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>'+
+        '<div><label class="mb-1 block text-xs font-semibold">Nama tampilan</label><input id="managedDisplayName" required value="'+esc(user?user.displayName:'')+'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>'+
+        '<div><label class="mb-1 block text-xs font-semibold">Username (opsional)</label><input id="managedUsername" value="'+esc(user?user.username:'')+'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>'+
+        '<div><label class="mb-1 block text-xs font-semibold">Role</label><select id="managedRole" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">'+roles.map(function(r){return '<option value="'+r[0]+'" '+(role===r[0]?'selected':'')+'>'+r[1]+'</option>';}).join('')+'</select></div>'+
+        '<div><label class="mb-1 block text-xs font-semibold">Password '+(user?'baru (kosongkan jika tidak diubah)':'(minimal 8 karakter)')+'</label><input id="managedPassword" type="password" '+(user?'':'required')+' minlength="8" autocomplete="new-password" placeholder="'+(user?'Kosongkan jika tidak diganti':'Buat password baru')+'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>'+
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" onclick="document.getElementById(\\'modalRoot\\').innerHTML=\\'\\'" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold">Batal</button><button id="managedSaveBtn" type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white">Simpan</button></div></form></div>';
+    }
+    async function saveManagedUser(event,id) {
+      event.preventDefault();
+      const btn=document.getElementById('managedSaveBtn'); btn.disabled=true; btn.textContent='Menyimpan...';
+      const data={email:document.getElementById('managedEmail').value.trim().toLowerCase(),displayName:document.getElementById('managedDisplayName').value.trim(),username:document.getElementById('managedUsername').value.trim(),role:document.getElementById('managedRole').value,password:document.getElementById('managedPassword').value};
+      try { const result=id?await apiRequest('updateUser',[id,data]):await apiRequest('createUser',[data]); MANAGED_USERS=result.data.users||[]; document.getElementById('modalRoot').innerHTML=''; renderAll(); showToast(result.data.message||'Data akun tersimpan.'); }
+      catch(err){btn.disabled=false;btn.textContent='Simpan';showToast('Gagal menyimpan akun: '+err.message,'error');}
+    }
+    async function toggleManagedUser(id,enabled) {
+      if(!confirm('Yakin '+(enabled?'mengaktifkan':'menonaktifkan')+' akun ini?'))return;
+      try {const result=await apiRequest('updateUser',[id,{enabled:enabled}]);MANAGED_USERS=result.data.users||[];renderAll();showToast('Status akun berhasil diperbarui.');}
+      catch(err){showToast('Gagal mengubah status: '+err.message,'error');}
+    }
+    async function deleteManagedUser(id) {
+      const user=MANAGED_USERS.find(function(u){return u.id===id;});
+      if(!user||!confirm('Hapus akun '+(user.email||user.displayName)+' secara permanen? Akun tidak dapat dipulihkan.'))return;
+      try {const result=await apiRequest('deleteUser',[id]);MANAGED_USERS=result.data.users||[];renderAll();showToast(result.data.message||'Akun berhasil dihapus.','info');}
+      catch(err){showToast('Gagal menghapus akun: '+err.message,'error');}
     }
 
     boot();
