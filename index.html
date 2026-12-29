@@ -395,7 +395,7 @@
       SESSION = sess;
       if (sess.role !== 'visitor') {
         try {
-          if (rememberId) localStorage.setItem(REMEMBER_ID_KEY, sess.username);
+          if (rememberId) localStorage.setItem(REMEMBER_ID_KEY, sess.email || sess.username);
           else localStorage.removeItem(REMEMBER_ID_KEY);
         } catch (_) {}
       }
