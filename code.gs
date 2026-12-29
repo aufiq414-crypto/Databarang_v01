@@ -6,10 +6,11 @@
  */
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('Data Barang CTGD — sync')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return jsonBridgeResponse_({
+    ok: true,
+    service: 'Data Barang CTGD API',
+    message: 'Backend aktif. Buka aplikasi melalui domain Vercel.'
+  });
 }
 
 /**
@@ -72,7 +73,11 @@ function jsonBridgeResponse_(value) {
 }
 
 function getSs_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
+  var spreadsheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (spreadsheetId) return SpreadsheetApp.openById(spreadsheetId);
+  var active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) throw new Error('SPREADSHEET_ID belum diatur pada Script Properties.');
+  return active;
 }
 
 function genId_(prefix) {
