@@ -27,6 +27,8 @@ Browser tidak berkomunikasi langsung dengan Google Apps Script. Semua permintaan
 2. Pada **Script Properties**, tambahkan:
    - Property: `CTGD_BRIDGE_SECRET`
    - Value: rahasia acak panjang minimal 32 karakter.
+   - Property: `SPREADSHEET_ID`
+   - Value: ID spreadsheet dari URL Google Sheets (bagian di antara `/d/` dan `/edit`).
 3. Simpan nilai rahasia ini. Nilainya harus sama persis dengan environment variable Vercel `APPS_SCRIPT_SHARED_SECRET`.
 4. Jangan memasukkan nilai rahasia ke file repository atau frontend.
 
