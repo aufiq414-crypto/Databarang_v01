@@ -624,9 +624,7 @@
     function changeActiveMonth(mk) {
       if (!mk) return;
       STATE.settings.activeMonth = mk;
-      if (isGas) google.script.run.updateSettings({ activeMonth: mk });
-      else saveLocalFallback();
-      renderAll();
+      callServer('updateSettings', [{ activeMonth: mk }], 'Mengubah bulan aktif...');
     }
     function setTab(t) { UI.tab = t; UI.editingCell = null; renderAll(); }
 
