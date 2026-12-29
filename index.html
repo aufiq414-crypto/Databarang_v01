@@ -424,7 +424,7 @@
         errBox.textContent = err.message || 'Email atau password salah.';
         errBox.classList.remove('hidden');
       } finally {
-        btn.disabled = false; btn.textContent = 'Masuk sebagai Admin';
+        btn.disabled = false; btn.textContent = 'Masuk';
       }
     }
 
@@ -466,7 +466,7 @@
     }
 
     async function bootData() {
-      showLoading(true, 'Memuat data dari Google Sheets...');
+      showLoading(true, 'Memuat data dari Supabase...');
       setCloudSync('syncing');
       try {
         const result = await apiRequest('getInitialData');
