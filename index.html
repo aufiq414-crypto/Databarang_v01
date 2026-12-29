@@ -32,6 +32,7 @@
     .sheet-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; border: 2px solid #f1f5f9; }
     .sheet-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     .hidden { display: none !important; }
+    body.logged-out > :not(#loginScreen):not(script):not(style) { display: none !important; }
   </style>
 </head>
 <body class="min-h-screen text-slate-900">
@@ -373,6 +374,7 @@
     function applyAuthUI() {
       const scr = document.getElementById('loginScreen');
       const badge = document.getElementById('userBadge');
+      document.body.classList.toggle('logged-out', !SESSION);
       if (!SESSION) {
         scr.classList.remove('hidden');
         try {
@@ -438,10 +440,12 @@
     }
 
     async function logoutSession() {
-      try { await apiRequest('logout'); } catch (_) {}
+      // Hide all application content immediately; revoke the server session in the background.
       SESSION = null;
-      document.getElementById('loginPass').value = '';
+      const pass = document.getElementById('loginPass');
+      if (pass) pass.value = '';
       applyAuthUI();
+      try { await apiRequest('logout'); } catch (_) {}
     }
 
     async function callServer(fnName, args, loadingMsg, onSuccess) {
