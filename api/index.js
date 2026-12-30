@@ -47,13 +47,10 @@ module.exports = async function handler(req, res) {
     }
 
     if (action === 'visitor') {
-      const auth = await store.authRequest('signup', {});
-      const profile = await store.profileFor(auth.user, auth.access_token);
-      const cookies = [
-        store.cookie(store.ACCESS_COOKIE, auth.access_token, Math.max(60, Number(auth.expires_in) || 3600)),
-        store.cookie(store.REFRESH_COOKIE, auth.refresh_token, 2592000)
-      ];
-      return store.send(res, 200, { ok: true, session: store.sessionPayload({ user: auth.user, profile: profile }) }, cookies);
+      // Visitor access is a short-lived, signed, read-only server session.
+      // It does not depend on Supabase Anonymous Sign-ins being enabled.
+      const visitor = store.createVisitorSession();
+      return store.send(res, 200, { ok: true, session: store.sessionPayload(visitor.session) }, visitor.cookies);
     }
 
     if (action === 'logout') {

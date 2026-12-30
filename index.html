@@ -561,10 +561,16 @@
       return rows.filter(r => r.some(c => c.trim() !== ''));
     }
 
-    function parseAndMatch(rawText) {
+    async function parseAndMatch(rawText) {
       const rawRows = parseTSV(rawText);
       const opts = UI.pasteOpts;
-      const idx = buildMasterIndex();
+      const codes = Array.from(new Set(rawRows.map(row => normCode(row[2])).filter(Boolean)));
+      const idx = new Map();
+      if (codes.length) {
+        const lookup = await apiRequest('lookupMasterByCodes', [codes]);
+        const matched = lookup && lookup.data && typeof lookup.data === 'object' ? lookup.data : {};
+        Object.keys(matched).forEach(code => idx.set(code, matched[code]));
+      }
       const out = [];
       let lastTgl='', lastSup='', lastNosp='', lastNo='', lastSt='', lastTgg=opts.defaultTggJawab.trim();
 
@@ -689,7 +695,7 @@
         { id:'urgent', label:'Barang Urgent', badge: urgCount, urgent:true },
         { id:'paste', label:'Copy-Paste Excel', writeOnly:true },
         { id:'manual', label:'Input Manual', writeOnly:true },
-        { id:'database', label:'Database Barang', badge: STATE.masterDb.length, writeOnly:true },
+        { id:'database', label:'Database Barang', writeOnly:true },
         { id:'history', label:'Riwayat & Reset', adminOnly:true },
         { id:'users', label:'Pengaturan User', superadminOnly:true },
       ];
@@ -975,7 +981,7 @@
     function startItemEdit(itemId, field) { UI.editingCell = { kind:'item', itemId, field }; renderAll(); focusInline(); }
     function startBonEdit(itemId, bonId, field) { UI.editingCell = { kind:'bon', itemId, bonId, field }; renderAll(); focusInline(); }
     function inlineKey(e) { if (e.key === 'Enter') { e.preventDefault(); commitInlineEdit(); } else if (e.key === 'Escape') { UI.editingCell = null; renderAll(); } }
-    function commitInlineEdit() {
+    async function commitInlineEdit() {
       const cell = UI.editingCell;
       if (!cell) return;
       const inp = document.getElementById('inlineEditInput');
@@ -999,7 +1005,11 @@
         else if (cell.field === 'kodeBarang') {
           upd.kodeBarang = val.trim();
           if (!isNonCode(upd.kodeBarang)) {
-            const found = buildMasterIndex().get(normCode(upd.kodeBarang));
+            let found = null;
+            try {
+              const lookup = await apiRequest('lookupMasterByCodes', [[upd.kodeBarang]]);
+              found = lookup && lookup.data ? lookup.data[normCode(upd.kodeBarang)] : null;
+            } catch (err) { showToast('Gagal mencari kode barang: ' + err.message, 'error'); }
             if (found) {
               upd.namaBarang = found.namaBarang;
               if (found.spesifikasi) upd.keterangan = found.spesifikasi;
@@ -1406,8 +1416,17 @@
       showToast(choice === 'apply_db' ? 'Perbaikan DB diterapkan ke semua baris berbeda.' : 'Teks asli Excel dipertahankan.', 'info');
       renderAll();
     }
-    function onPasteInput(v) { UI.pasteRaw = v; UI.pasteRows = v.trim() ? parseAndMatch(v) : []; renderAll(); const ta = document.getElementById('pasteArea'); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
-    function reparse() { UI.pasteRows = UI.pasteRaw.trim() ? parseAndMatch(UI.pasteRaw) : []; renderAll(); }
+    async function onPasteInput(v) {
+      UI.pasteRaw = v;
+      try { UI.pasteRows = v.trim() ? await parseAndMatch(v) : []; renderAll(); }
+      catch (err) { showToast('Gagal mencocokkan kode barang: ' + err.message, 'error'); }
+      const ta = document.getElementById('pasteArea');
+      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }
+    async function reparse() {
+      try { UI.pasteRows = UI.pasteRaw.trim() ? await parseAndMatch(UI.pasteRaw) : []; renderAll(); }
+      catch (err) { showToast('Gagal mencocokkan kode barang: ' + err.message, 'error'); }
+    }
     function togglePasteInclude(id, ch) { const r = UI.pasteRows.find(x => x.rowId === id); if (r) r.include = ch; renderAll(); }
     function toggleUseOrig(id) {
       const r = UI.pasteRows.find(x => x.rowId === id); if (!r) return;
@@ -1437,7 +1456,8 @@
     // =========================================================================
     function renderManualView() {
       const mkD = f => `<datalist id="mdl_${f}">${(STATE.history[f]||[]).slice(0,30).map(e=>`<option value="${esc(e.value)}">`).join('')}</datalist>`;
-      const dbList = `<datalist id="mdl_kode">${STATE.masterDb.slice(0,250).map(m=>`<option value="${esc(m.kodeBarang)}">${esc(m.namaBarang)}</option>`).join('')}</datalist>`;
+      // Kode barang dicari langsung ke server saat pengguna mengetik.
+
       return `
         <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1">
           <button onclick="UI.manualMode='masuk';renderAll()" class="rounded-lg px-4 py-2 text-xs font-bold ${UI.manualMode==='masuk'?'bg-emerald-700 text-white':'text-slate-600'}">Input Barang Masuk (Manual)</button>
@@ -1449,7 +1469,7 @@
             <div class="grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
               <div><label class="mb-1 block text-xs font-semibold">TGL *</label><input id="mm_tgl" type="date" required value="${getTodayISO()}" class="w-full rounded-lg border px-3 py-2 text-sm" /></div>
               <div class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold">SUPPLIER</label><input id="mm_sup" list="mdl_supplier" class="w-full rounded-lg border px-3 py-2 text-sm uppercase" />${mkD('supplier')}</div>
-              <div><label class="mb-1 block text-xs font-semibold">KODE BARANG</label><input id="mm_kode" list="mdl_kode" oninput="onManualKodeInput(this.value)" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 font-mono text-sm font-bold" />${dbList}</div>
+              <div class="relative"><label class="mb-1 block text-xs font-semibold">KODE BARANG</label><input id="mm_kode" autocomplete="off" oninput="onManualKodeInput(this.value)" onkeydown="onManualKodeKeydown(event)" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 font-mono text-sm font-bold" /><div id="mm_kode_suggestions" class="absolute left-0 right-0 top-full z-30 mt-1 hidden max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg"></div></div>
               <div class="sm:col-span-2"><label class="mb-1 block text-xs font-semibold">NAMA BARANG *</label><input id="mm_nama" required list="mdl_namaBarang" class="w-full rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-medium" />${mkD('namaBarang')}</div>
               <div class="sm:col-span-3"><label class="mb-1 block text-xs font-semibold">KETERANGAN / SPESIFIKASI</label><input id="mm_ket" list="mdl_keterangan" class="w-full rounded-lg border px-3 py-2 text-sm" />${mkD('keterangan')}</div>
               <div><label class="mb-1 block text-xs font-semibold">QTY *</label><input id="mm_qty" type="number" step="any" min="0.001" required class="w-full rounded-lg border px-3 py-2 font-mono text-sm font-bold" /></div>
@@ -1504,12 +1524,59 @@
     let manualLookupTimer = null;
     let manualLookupSeq = 0;
     let manualAutoFill = null;
+    let manualCodeSuggestions = [];
+
+    function hideManualCodeSuggestions() {
+      const el = document.getElementById('mm_kode_suggestions');
+      if (el) { el.innerHTML = ''; el.classList.add('hidden'); }
+      manualCodeSuggestions = [];
+    }
+    function renderManualCodeSuggestions(rows) {
+      const el = document.getElementById('mm_kode_suggestions');
+      manualCodeSuggestions = Array.isArray(rows) ? rows : [];
+      if (!el) return;
+      if (!manualCodeSuggestions.length) { hideManualCodeSuggestions(); return; }
+      el.innerHTML = manualCodeSuggestions.map((row, index) => `
+        <button type="button" data-index="${index}" onclick="selectManualMaster(${index})" class="flex w-full items-start justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-blue-50">
+          <span class="font-mono text-xs font-bold text-blue-800">${esc(row.kodeBarang || '')}</span>
+          <span class="min-w-0 flex-1 text-right text-xs text-slate-700">${esc(row.namaBarang || '')}</span>
+        </button>`).join('');
+      el.classList.remove('hidden');
+    }
+    function applyManualMasterRow(row) {
+      if (!row) return;
+      const code = String(row.kodeBarang || '').trim();
+      const nama = row.namaBarang || '';
+      const spesifikasi = row.spesifikasi || '';
+      const satuan = row.satuan || '';
+      const kodeEl = document.getElementById('mm_kode');
+      const namaEl = document.getElementById('mm_nama');
+      const ketEl = document.getElementById('mm_ket');
+      const satEl = document.getElementById('mm_sat');
+      if (kodeEl) kodeEl.value = code;
+      if (namaEl) namaEl.value = nama;
+      if (ketEl) ketEl.value = spesifikasi;
+      if (satEl) satEl.value = satuan;
+      manualAutoFill = { code: normCode(code), namaBarang: nama, spesifikasi: spesifikasi, satuan: satuan };
+      hideManualCodeSuggestions();
+    }
+    function selectManualMaster(index) {
+      const row = manualCodeSuggestions[Number(index)];
+      if (row) applyManualMasterRow(row);
+    }
+    function onManualKodeKeydown(event) {
+      if (event.key === 'Escape') hideManualCodeSuggestions();
+      if (event.key === 'ArrowDown' && manualCodeSuggestions.length) {
+        event.preventDefault();
+        const first = document.querySelector('#mm_kode_suggestions button');
+        if (first) first.focus();
+      }
+    }
     async function onManualKodeInput(val) {
       const code = String(val || '').trim();
       const seq = ++manualLookupSeq;
       if (manualLookupTimer) clearTimeout(manualLookupTimer);
 
-      // Clear only values that were filled automatically for the previous code.
       if (manualAutoFill && normCode(code) !== manualAutoFill.code) {
         [['mm_nama','namaBarang'],['mm_ket','spesifikasi'],['mm_sat','satuan']].forEach(([id,key]) => {
           const el = document.getElementById(id);
@@ -1517,30 +1584,26 @@
         });
         manualAutoFill = null;
       }
-      if (isNonCode(code)) return;
+      if (isNonCode(code) || normCode(code).length < 2) {
+        hideManualCodeSuggestions();
+        return;
+      }
 
-      // Wait briefly until the user finishes typing, then query Supabase directly.
       manualLookupTimer = setTimeout(async () => {
         try {
-          const result = await apiRequest('lookupMasterByCode', [code]);
-          if (seq !== manualLookupSeq) return; // Ignore stale responses.
-          const found = result && result.data;
-          if (!found) return;
-          const nama = found.namaBarang || '';
-          const spesifikasi = found.spesifikasi || '';
-          const satuan = found.satuan || '';
-          const namaEl = document.getElementById('mm_nama');
-          const ketEl = document.getElementById('mm_ket');
-          const satEl = document.getElementById('mm_sat');
-          if (!namaEl || !ketEl || !satEl) return;
-          namaEl.value = nama;
-          ketEl.value = spesifikasi;
-          satEl.value = satuan;
-          manualAutoFill = { code: normCode(code), namaBarang: nama, spesifikasi: spesifikasi, satuan: satuan };
+          const result = await apiRequest('searchMasterByCode', [code]);
+          if (seq !== manualLookupSeq) return;
+          const rows = Array.isArray(result && result.data) ? result.data : [];
+          const exact = rows.find(row => normCode(row.kodeBarang) === normCode(code));
+          if (exact) applyManualMasterRow(exact);
+          else renderManualCodeSuggestions(rows);
         } catch (err) {
-          if (seq === manualLookupSeq) showToast('Gagal mencari kode barang: ' + err.message, 'error');
+          if (seq === manualLookupSeq) {
+            hideManualCodeSuggestions();
+            showToast('Gagal mencari kode barang: ' + err.message, 'error');
+          }
         }
-      }, 250);
+      }, 180);
     }
     function submitManualMasuk(e) {
       e.preventDefault();
@@ -1559,7 +1622,7 @@
         stasiun: document.getElementById('mm_st').value.trim().toUpperCase(),
         tggJawab: document.getElementById('mm_tgg').value.trim().toUpperCase(),
         isUrgent: scope === 'urgent',
-        matchStatus: isNonCode(kode) ? 'non_code' : (manualAutoFill && manualAutoFill.code === normCode(kode) ? 'exact' : (buildMasterIndex().has(normCode(kode)) ? 'exact' : 'unmatched')),
+        matchStatus: isNonCode(kode) ? 'non_code' : (manualAutoFill && manualAutoFill.code === normCode(kode) ? 'exact' : 'unmatched'),
         bons: [], createdAt: Date.now(), updatedAt: Date.now()
       };
       const saveDb = document.getElementById('mm_savedb').checked;
@@ -1662,7 +1725,7 @@
       callServer('deleteMasterItem', [id], 'Menghapus...');
     }
     function openResetDbConfirm() {
-      if (!confirm(`Hapus SEMUA Database Kode Barang (${STATE.masterDb.length} item)? Data input & bon TETAP AMAN.`)) return;
+      if (!confirm(`Hapus SEMUA Database Kode Barang? Data input & bon TETAP AMAN.`)) return;
       STATE.masterDb = [];
       callServer('clearMasterDb', [], 'Mengosongkan database...', () => showToast('Database Kode Barang dikosongkan.','info'));
     }
@@ -1687,11 +1750,26 @@
     async function refreshManagedUsers(){if(!isSuperadmin())return;try{const r=await apiRequest('manageUsers',['list',{}]);UI.managedUsers=Array.isArray(r.data)?r.data:[];renderManagedUserRows()}catch(e){showToast('Gagal memuat akun: '+e.message,'error')}}
     function renderUsersView(){
       const edit=!!UI.userEditId;
-      return '<div class="grid gap-4 xl:grid-cols-12"><section class="rounded-xl border bg-white p-4 xl:col-span-4"><h2 class="mb-3 font-bold">Pengaturan User · '+(edit?'Edit User':'Add New User')+'</h2><form onsubmit="saveManagedUser(event)" class="space-y-3"><label class="block text-xs">Nama Lengkap<input id="managedDisplayName" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Username<input id="managedUsername" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Email<input id="managedEmail" type="email" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Role<select id="managedRole" class="mt-1 w-full rounded border p-2"><option value="superadmin">Superadmin</option><option value="admin">Admin</option><option value="user">User</option><option value="visitor">Visitor</option></select></label><label class="block text-xs">Password '+(edit?'(kosongkan jika tidak diubah)':'')+'<input id="managedPassword" type="password" '+(edit?'':'required')+' minlength="8" class="mt-1 w-full rounded border p-2"/></label><button id="managedSaveBtn" class="rounded bg-emerald-700 px-3 py-2 text-xs font-bold text-white">'+(edit?'Simpan Perubahan':'Buat Akun')+'</button>'+(edit?'<button type="button" onclick="resetManagedUserForm()">Batal</button>':'')+'</form></section><section class="rounded-xl border bg-white p-4 xl:col-span-8"><div class="mb-3 flex justify-between"><h2 class="font-bold">Daftar Pengguna</h2><button onclick="refreshManagedUsers()">Refresh</button></div><p id="managedUserCount" class="text-xs">Memuat...</p><div class="my-2 flex gap-2"><input value="'+esc(UI.userSearch||'')+'" oninput="UI.userSearch=this.value;renderManagedUserRows()" placeholder="Cari pengguna" class="min-w-0 flex-1 rounded border p-2 text-xs"/><select onchange="UI.userRoleFilter=this.value;renderManagedUserRows()" class="rounded border p-2 text-xs"><option value="all">Semua</option><option value="superadmin">Superadmin</option><option value="admin">Admin</option><option value="user">User</option><option value="visitor">Visitor</option></select></div><div class="overflow-x-auto"><table class="w-full min-w-[580px] text-left text-xs"><thead><tr><th>Pengguna</th><th>Email</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="managedUserRows"></tbody></table></div></section></div>';
+      return '<div class="grid gap-4 xl:grid-cols-12"><section class="rounded-xl border bg-white p-4 xl:col-span-4"><h2 class="mb-3 font-bold">Pengaturan User · '+(edit?'Edit User':'Add New User')+'</h2><form onsubmit="saveManagedUser(event)" class="space-y-3"><label class="block text-xs">Nama Lengkap<input id="managedDisplayName" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Username<input id="managedUsername" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Email<input id="managedEmail" type="email" required class="mt-1 w-full rounded border p-2"/></label><label class="block text-xs">Role<select id="managedRole" class="mt-1 w-full rounded border p-2"><option value="superadmin">Superadmin</option><option value="admin">Admin</option><option value="user">User</option><option value="visitor">Visitor</option></select></label><label class="block text-xs">Password '+(edit?'(kosongkan jika tidak diubah)':'')+'<input id="managedPassword" type="password" '+(edit?'':'required')+' minlength="8" class="mt-1 w-full rounded border p-2"/></label><button id="managedSaveBtn" class="rounded bg-emerald-700 px-3 py-2 text-xs font-bold text-white">'+(edit?'Simpan Perubahan':'Buat Akun')+'</button>'+(edit?'<button type="button" onclick="resetManagedUserForm()">Batal</button>':'')+'</form></section><section class="rounded-xl border bg-white p-4 xl:col-span-8"><div class="mb-3 flex justify-between"><h2 class="font-bold">Daftar Pengguna</h2><button onclick="refreshManagedUsers()">Refresh</button></div><p id="managedUserCount" class="text-xs">Memuat...</p><div class="my-2 flex gap-2"><input value="'+esc(UI.userSearch||'')+'" oninput="UI.userSearch=this.value;renderManagedUserRows()" placeholder="Cari pengguna" class="min-w-0 flex-1 rounded border p-2 text-xs"/><select onchange="UI.userRoleFilter=this.value;renderManagedUserRows()" class="rounded border p-2 text-xs"><option value="all">Semua</option><option value="superadmin">Superadmin</option><option value="admin">Admin</option><option value="user">User</option><option value="visitor">Visitor</option></select></div><div class="overflow-x-auto"><table class="w-full min-w-[580px] text-left text-xs"><thead><tr><th>Pengguna</th><th>Email</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="managedUserRows"></tbody></table></div></section><section class="rounded-xl border bg-white p-4 xl:col-span-12"><h2 class="mb-2 font-bold">Ganti Password Superadmin</h2><p class="mb-3 text-xs text-slate-600">Ubah password akun Superadmin yang sedang digunakan. Password minimal 8 karakter.</p><form onsubmit="saveOwnPassword(event)" class="flex flex-wrap items-end gap-2"><label class="min-w-[240px] flex-1 text-xs">Password baru<input id="ownNewPassword" type="password" required minlength="8" autocomplete="new-password" class="mt-1 w-full rounded border p-2" placeholder="Masukkan password baru"/></label><button id="ownPasswordBtn" class="rounded bg-emerald-700 px-3 py-2 text-xs font-bold text-white">Simpan Password</button></form></section></div>';
     }
     function editManagedUser(id){const u=(UI.managedUsers||[]).find(x=>x.id===id);if(!u)return;UI.userEditId=id;renderAll();document.getElementById('managedDisplayName').value=u.display_name||'';document.getElementById('managedUsername').value=u.username||'';document.getElementById('managedEmail').value=u.email||'';document.getElementById('managedRole').value=u.role||'visitor';}
     function resetManagedUserForm(){UI.userEditId='';renderAll();}
     async function saveManagedUser(e){e.preventDefault();const edit=!!UI.userEditId,p={id:UI.userEditId||undefined,display_name:document.getElementById('managedDisplayName').value.trim(),username:document.getElementById('managedUsername').value.trim(),email:document.getElementById('managedEmail').value.trim(),role:document.getElementById('managedRole').value,password:document.getElementById('managedPassword').value},b=document.getElementById('managedSaveBtn');if(!edit&&p.password.length<8)return showToast('Password minimal 8 karakter.','error');b.disabled=true;try{await apiRequest('manageUsers',[edit?'update':'create',p]);showToast(edit?'Akun diperbarui':'Akun berhasil dibuat');UI.userEditId='';await refreshManagedUsers();renderAll();}catch(x){showToast('Gagal menyimpan: '+x.message,'error');b.disabled=false;}}
+    async function saveOwnPassword(e){
+      e.preventDefault();
+      if(!isSuperadmin()) return showToast('Hanya Superadmin yang dapat mengubah password ini.','error');
+      const input=document.getElementById('ownNewPassword'), button=document.getElementById('ownPasswordBtn');
+      const password=input ? input.value : '';
+      if(password.length<8) return showToast('Password minimal 8 karakter.','error');
+      if(!confirm('Ganti password akun Superadmin yang sedang digunakan?')) return;
+      button.disabled=true; button.textContent='Menyimpan...';
+      try {
+        await apiRequest('manageUsers',['changeOwnPassword',{password:password}]);
+        input.value='';
+        showToast('Password Superadmin berhasil diganti. Silakan gunakan password baru saat login berikutnya.');
+      } catch(err) { showToast('Gagal mengganti password: '+err.message,'error'); }
+      finally { button.disabled=false; button.textContent='Simpan Password'; }
+    }
     async function toggleManagedUser(id,active){const u=(UI.managedUsers||[]).find(x=>x.id===id);if(!u||!confirm((active?'Aktifkan ':'Nonaktifkan ')+(u.email||u.username)+'?'))return;try{await apiRequest('manageUsers',['status',{id:id,active:active}]);await refreshManagedUsers();}catch(e){showToast(e.message,'error');}}
     async function deleteManagedUser(id){const u=(UI.managedUsers||[]).find(x=>x.id===id);if(!u||!confirm('Hapus permanen '+(u.email||u.username)+'?'))return;try{await apiRequest('manageUsers',['delete',{id:id}]);await refreshManagedUsers();}catch(e){showToast(e.message,'error');}}
 
@@ -1739,7 +1817,7 @@
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 border-t border-red-200 pt-3">
                 <button ${matchCnt===0?'disabled':''} onclick="runDeleteByFilter(${matchCnt})" class="rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-40">Hapus ${matchCnt} Data Input Terpilih</button>
-                ${canDeleteData() ? `<button onclick="openResetDbConfirm()" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Hapus Database Kode Barang Saja (${STATE.masterDb.length})</button>` : ''}
+                ${canDeleteData() ? `<button onclick="openResetDbConfirm()" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100">Hapus Database Kode Barang Saja</button>` : ''}
               </div>
             </div>
           </div>
@@ -1765,7 +1843,7 @@
       `;
     }
     function runDeleteByFilter(cnt) {
-      if (!confirm(`Hapus ${cnt} baris data input terpilih? Database Kode Barang (${STATE.masterDb.length} item) TETAP AMAN.`)) return;
+      if (!confirm(`Hapus ${cnt} baris data input terpilih? Database Kode Barang TETAP AMAN.`)) return;
       const filter = { scope:UI.delScope, dateMode:UI.delDateMode, startDate:UI.delStart, endDate:UI.delEnd, monthKey:UI.delMonth };
       const today = getTodayISO();
       STATE.items = STATE.items.filter(it => {
