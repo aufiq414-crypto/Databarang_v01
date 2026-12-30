@@ -981,7 +981,7 @@
     function startItemEdit(itemId, field) { UI.editingCell = { kind:'item', itemId, field }; renderAll(); focusInline(); }
     function startBonEdit(itemId, bonId, field) { UI.editingCell = { kind:'bon', itemId, bonId, field }; renderAll(); focusInline(); }
     function inlineKey(e) { if (e.key === 'Enter') { e.preventDefault(); commitInlineEdit(); } else if (e.key === 'Escape') { UI.editingCell = null; renderAll(); } }
-    function commitInlineEdit() {
+    async function commitInlineEdit() {
       const cell = UI.editingCell;
       if (!cell) return;
       const inp = document.getElementById('inlineEditInput');
